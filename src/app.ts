@@ -102,7 +102,6 @@ auto.addEventListener('change', () => {
   localStorage.setItem('escac.voice', auto.checked ? '1' : '0');
   if (auto.checked) listen(); else stopVoice();
 });
-$('listen').addEventListener('click', listen);
 
 $('move-form').addEventListener('submit', (e) => {
   e.preventDefault();

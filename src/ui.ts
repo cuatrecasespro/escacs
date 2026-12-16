@@ -13,7 +13,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /* ------------------------------------------------------------------ coach */
 
 export type Tone = 'neutral' | 'question' | 'good' | 'warn' | 'bad' | 'thinking';
-export interface Action { label: string; run: () => void; kind?: 'primary' | 'secondary' | 'quiet'; id?: string }
+export interface Action { label: string; run: () => void; kind?: 'primary' | 'secondary' | 'quiet' | 'help'; id?: string }
 export interface Choice { label: string; run: () => void }
 export interface Say {
   title: string;
@@ -24,7 +24,12 @@ export interface Say {
   options?: Choice[];
   /** Buttons that stay below the chat (commands, not answers). Omit to keep the current ones. */
   actions?: Action[];
+  /** Caption for the action buttons (marks them as optional help). */
+  actionsLabel?: string;
   extra?: HTMLElement | null;
+  /** Short label shown on the bubble; defaults to the tone's meaning. */
+  tag?: string;
+  /** Deprecated: the conversation carries the state now. */
   status?: string;
   /** Not read aloud. */
   quiet?: boolean;
@@ -36,52 +41,102 @@ let lastSpoken = '';
 const paragraphs = (t?: string | string[]) => (Array.isArray(t) ? t : t ? [t] : []).filter(Boolean);
 
 /*
- * The conversation runs newest-first: the latest message sits at the top,
- * right under the board on a phone, with its answers and buttons just below
- * it. Older messages follow. If the learner has scrolled away to reread,
- * new messages don't yank them back; a «↑ Missatges nous» button appears.
+ * The conversation reads top to bottom, like a chat. New text goes at the end,
+ * followed by the answer chips and buttons. When something new arrives we
+ * scroll just enough to show it, but never past the first line the learner
+ * hasn't read yet. If they have scrolled up to reread, we leave them there and
+ * show a «↓ Missatges nous» button instead.
  */
-const MAX_MESSAGES = 80;
+const MAX_MESSAGES = 120;
+/** First message the learner hasn't had the chance to read (cleared when they interact). */
+let unread: HTMLElement | null = null;
+let following = true;
 
-function atLatest() {
+/** The chat scrolls by itself on a computer and inside its own box on a phone; fall back to the page. */
+function viewport() {
   const chat = $('chat');
-  return chat.scrollTop <= 24 && chat.getBoundingClientRect().top >= -24;
+  const own = getComputedStyle(chat).overflowY !== 'visible' && chat.scrollHeight > chat.clientHeight + 1;
+  if (own) {
+    const r = chat.getBoundingClientRect();
+    // Absolute targets: repeated calls in a row must not add up.
+    return { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, window.innerHeight), by: (d: number, smooth: boolean) => chat.scrollTo({ top: chat.scrollTop + d, behavior: smooth ? 'smooth' : 'auto' }) };
+  }
+  const bar = document.querySelector<HTMLElement>('.topbar');
+  const top = bar && getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0;
+  return { top, bottom: window.innerHeight, by: (d: number, smooth: boolean) => window.scrollTo({ top: window.scrollY + d, behavior: smooth ? 'smooth' : 'auto' }) };
 }
 
-export function goLatest(smooth = true) {
-  const chat = $('chat');
-  chat.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
-  const top = chat.getBoundingClientRect().top;
-  if (top < 0) window.scrollBy({ top: top - 12 - (document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0), behavior: smooth ? 'smooth' : 'auto' });
+/** Bottom of the conversation: the reply zone, or the last message when it is empty (hidden). */
+function endOf() {
+  const reply = $('coach-reply');
+  const r = reply.getBoundingClientRect();
+  if (r.height > 0) return r.bottom;
+  return (reply.previousElementSibling as HTMLElement | null)?.getBoundingClientRect().bottom ?? r.bottom;
+}
+
+/** Is the end of the conversation on screen? */
+function atEnd() {
+  return endOf() <= viewport().bottom + 40;
+}
+
+/** Scroll to show the new text: as much as fits, starting at its first line. */
+function showNew(smooth = true) {
+  const v = viewport();
+  const end = endOf();
+  const start = unread?.isConnected ? unread.getBoundingClientRect().top : end;
+  const d = Math.min(end - v.bottom + 12, start - v.top - 12);
+  if (d > 0) v.by(d, smooth);
   $('new-msgs').hidden = true;
+  following = true;
+}
+export const goLatest = showNew;
+let pending = false;
+/** One scroll per frame, after layout. */
+function follow() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; showNew(); });
 }
 
 function post(el: HTMLElement, notify = true) {
   const chat = $('chat');
-  const follow = atLatest();
-  const height = chat.scrollHeight;
+  // Following unless the learner scrolled away by hand to reread.
+  const keep = following;
   chat.querySelector('.typing')?.remove();
-  chat.prepend(el);
-  el.after($('coach-reply'));
+  chat.insertBefore(el, $('coach-reply'));
+  // The learner's own replies are already read: the new text starts after them.
+  if (!el.classList.contains('typing') && !el.classList.contains('you') && (!unread || !unread.isConnected)) unread = el;
   const msgs = chat.querySelectorAll('.msg');
-  for (let i = MAX_MESSAGES; i < msgs.length; i++) msgs[i]!.remove();
-  if (follow) { goLatest(); return; }
-  // Rereading: keep the same messages in view (scroll anchoring is off for the chat).
-  const grew = chat.scrollHeight - height;
-  if (chat.scrollHeight > chat.clientHeight + 1 && getComputedStyle(chat).overflowY !== 'visible') chat.scrollTop += grew;
-  else window.scrollBy({ top: grew, behavior: 'auto' });
+  if (msgs.length > MAX_MESSAGES) {
+    const top = chat.scrollTop;
+    const h = chat.scrollHeight;
+    for (let i = 0; i < msgs.length - MAX_MESSAGES; i++) msgs[i]!.remove();
+    chat.scrollTop = top - (h - chat.scrollHeight);
+  }
+  if (keep) { follow(); return; }
+  if (el.classList.contains('you')) return;
   if (notify) $('new-msgs').hidden = false;
 }
 
-/** Coach message, added at the top of the conversation. Thinking messages show as a typing line instead. */
+/** The turn passes to the learner: say so in the conversation (once). */
+export function yourTurnNote(text = 'Et toca a tu: mou una peça.') {
+  const last = $('coach-reply').previousElementSibling;
+  if (last?.classList.contains('turn')) return;
+  const n = document.createElement('div');
+  n.className = 'msg turn';
+  n.textContent = text;
+  post(n, false);
+}
+
+const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte' };
+
+/** Coach message, added at the end of the conversation. Thinking messages show as a typing line instead. */
 export function say(m: Say) {
   const card = $('coach');
-  card.dataset.tone = m.tone ?? 'neutral';
   card.classList.toggle('busy', m.tone === 'thinking');
-  if (m.status !== undefined) $('coach-status').textContent = m.status;
   if (m.extra !== undefined) $('coach-extra').replaceChildren(...(m.extra ? [m.extra] : []));
   setOptions(m.options ?? []);
-  if (m.actions) setActions(m.actions);
+  if (m.actions) setActions(m.actions, m.actionsLabel);
   if (m.tone === 'thinking') {
     const t = document.createElement('div');
     t.className = 'msg from-coach typing';
@@ -93,19 +148,34 @@ export function say(m: Say) {
   const bubble = document.createElement('div');
   bubble.className = 'msg from-coach';
   bubble.dataset.tone = m.tone ?? 'neutral';
-  if (m.badge) {
-    const b = document.createElement('span');
-    b.className = 'badge';
-    b.dataset.quality = m.badge.quality ?? '';
-    b.textContent = m.badge.quality ? `${QUALITY[m.badge.quality].symbol}  ${m.badge.label}` : m.badge.label;
-    bubble.append(b);
+  const tag = m.tag ?? TAG[m.tone ?? 'neutral'];
+  if (m.badge || tag) {
+    const head = document.createElement('div');
+    head.className = 'msg-head';
+    if (m.badge) {
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.dataset.quality = m.badge.quality ?? '';
+      b.textContent = m.badge.quality ? `${QUALITY[m.badge.quality].symbol}  ${m.badge.label}` : m.badge.label;
+      head.append(b);
+    } else if (tag) {
+      const t = document.createElement('span');
+      t.className = 'tag';
+      t.textContent = tag;
+      head.append(t);
+    }
+    bubble.append(head);
   }
   const h = document.createElement('p');
   h.className = 'msg-title';
   h.textContent = m.title;
   bubble.append(h, ...paragraphs(m.text).map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
+  const spoken = [m.title, ...paragraphs(m.text)].join('. ');
+  const ear = button('🔊', () => void speak(speechText(spoken)), 'listen-msg');
+  ear.setAttribute('aria-label', 'Escolta aquest missatge');
+  bubble.append(ear);
   post(bubble);
-  lastSpoken = [m.title, ...paragraphs(m.text)].join('. ');
+  lastSpoken = spoken;
   if (m.quiet) stopVoice();
   else if (voice.auto) void speak(speechText(lastSpoken));
 }
@@ -115,27 +185,54 @@ export function youSay(text: string) {
   const b = document.createElement('div');
   b.className = 'msg you';
   b.textContent = text;
+  unread = null; // the learner just acted: everything before is read
+  following = true;
   post(b);
 }
 
 export function clearChat() {
   const chat = $('chat');
   for (const m of chat.querySelectorAll('.msg')) m.remove();
-  chat.prepend($('coach-reply'));
+  chat.append($('coach-reply'));
   setOptions([]);
+  setActions([]);
   $('coach-extra').replaceChildren();
   $('new-msgs').hidden = true;
+  unread = null;
+  following = true;
+  chat.scrollTop = 0;
 }
 
 export function initChat() {
-  const hide = () => { if (atLatest()) $('new-msgs').hidden = true; };
-  $('chat').addEventListener('scroll', hide, { passive: true });
-  window.addEventListener('scroll', hide, { passive: true });
-  $('new-msgs').addEventListener('click', () => goLatest());
+  const chat = $('chat');
+  const check = () => { if (atEnd()) { $('new-msgs').hidden = true; following = true; } };
+  chat.addEventListener('scroll', check, { passive: true });
+  window.addEventListener('scroll', check, { passive: true });
+  // Reading by hand: stop following until they come back to the end.
+  const manual = () => { unread = null; if (!atEnd()) following = false; };
+  for (const ev of ['wheel', 'touchmove']) chat.addEventListener(ev, () => requestAnimationFrame(manual), { passive: true });
+  $('new-msgs').addEventListener('click', () => showNew());
+  // On a phone the conversation gets the rest of the screen under the board.
+  const fit = () => {
+    const phone = matchMedia('(max-width: 920px)').matches;
+    if (!phone) { chat.style.removeProperty('--chat-h'); return; }
+    const top = chat.getBoundingClientRect().top + window.scrollY;
+    const h = Math.round(window.innerHeight - top - 14);
+    chat.style.setProperty('--chat-h', `${Math.max(h, 220)}px`);
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  new ResizeObserver(fit).observe(document.querySelector('.board-row')!);
+}
+
+/** Answers or buttons appeared later: bring them into view if the learner is following. */
+function replyChanged() {
+  if (following) follow();
 }
 
 export function setOptions(options: Choice[]) {
   const host = $('coach-options');
+  if (options.length) replyChanged();
   host.replaceChildren(...options.map((o) => {
     const b = button(o.label, () => {
       host.replaceChildren();
@@ -146,11 +243,23 @@ export function setOptions(options: Choice[]) {
   }));
 }
 
-export function setActions(actions: Action[]) {
-  $('coach-actions').replaceChildren(...actions.map((a) => button(a.label, a.run, a.kind ?? 'secondary', a.id)));
+/** Command buttons under the conversation. `label` names the group (e.g. optional help). */
+export function setActions(actions: Action[], label?: string) {
+  const host = $('coach-actions');
+  host.classList.toggle('optional', !!label);
+  const items: HTMLElement[] = actions.map((a) => button(a.label, a.run, a.kind ?? 'secondary', a.id));
+  if (label && actions.length) {
+    const cap = document.createElement('span');
+    cap.className = 'actions-label';
+    cap.textContent = label;
+    items.unshift(cap);
+  }
+  host.replaceChildren(...items);
+  if (actions.length) replyChanged();
 }
 
-export const setStatus = (s: string) => { $('coach-status').textContent = s; };
+/** Kept for callers; the status line is now part of the conversation. */
+export const setStatus = (_s: string) => {};
 
 export function listen() { void speak(speechText(lastSpoken)); }
 
@@ -186,6 +295,8 @@ export interface Show {
   onSquare?: (square: Square) => void;
   shapes?: DrawShape[];
   marks?: Partial<Record<Square, string>>;
+  /** A lesson that goes back in time: shows a banner over the board. */
+  rewind?: string;
 }
 
 class Board {
@@ -233,6 +344,10 @@ class Board {
       drawable: { autoShapes: s.shapes ?? [] },
     });
     $('board').classList.toggle('asking', !!s.onSquare && !movable);
+    const banner = $('rewind');
+    banner.hidden = !s.rewind;
+    banner.textContent = s.rewind ?? '';
+    document.querySelector('.board-row')?.classList.toggle('rewinding', !!s.rewind);
   }
 
   private legal(fen: string, from: string, to: string): Move | null {
@@ -260,7 +375,8 @@ export function revealBoard() {
   if (!el) return;
   const r = el.getBoundingClientRect();
   const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
-  if (r.top < top || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  // Instant: a smooth page scroll would cut short the conversation's own scroll.
+  if (r.top < top + 24 || r.bottom > window.innerHeight) window.scrollBy({ top: r.top - top - 28, behavior: 'auto' });
 }
 export function mountBoard() { board = new Board($('board')); }
 

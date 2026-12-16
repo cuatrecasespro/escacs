@@ -78,7 +78,7 @@ test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => 
   await expect(title(page)).toHaveText('Exacte!');
   await expect(page.locator('#chat .msg.you')).toHaveCount(2);
   await type(page, 'Dxe5+');
-  await expect(page.locator('#chat .msg.you').first()).toHaveText('Jugo Dxe5+');
+  await expect(page.locator('#chat .msg.you').last()).toHaveText('Jugo Dxe5+');
 });
 
 test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) => {
@@ -96,22 +96,52 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
   await expect(page.locator('#mode-name')).toHaveText('Revisa');
 });
 
-test('la conversa va de baix a dalt i no em fa saltar si estic rellegint', async ({ page }) => {
+test('la conversa va de dalt a baix i es desplaça fins on comença el text nou', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await expect(title(page)).toHaveText('Abans de moure: hi ha res en perill?', { timeout: 20_000 });
-  // El missatge més nou és el primer i les respostes hi són just a sota.
-  const first = await page.locator('#chat > *').first().getAttribute('class');
-  expect(first).toContain('from-coach');
-  expect(await page.locator('#chat > *').nth(1).getAttribute('id')).toBe('coach-reply');
-  // Si m’allunyo a rellegir, un missatge nou no em mou: surt el botó.
-  await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '150px'; c.style.overflow = 'auto'; c.scrollTop = 200; });
-  await expect.poll(() => page.locator('#chat').evaluate((c) => c.scrollTop)).toBeGreaterThan(50);
-  const before = await page.locator('#chat').evaluate((c) => c.scrollTop);
-  await page.getByRole('button', { name: 'No, tot està tranquil' }).evaluate((b: HTMLElement) => b.click());
-  await expect(page.locator('#new-msgs')).toBeVisible();
-  expect(await page.locator('#chat').evaluate((c) => c.scrollTop)).toBeGreaterThanOrEqual(before);
-  await page.locator('#new-msgs').click();
-  await expect(page.locator('#new-msgs')).toBeHidden();
+  // El missatge més nou és l'últim i les respostes hi són just a sota.
+  expect(await page.locator('#chat > *').last().getAttribute('id')).toBe('coach-reply');
+  await expect(page.locator('#chat > .msg').first()).toContainText('Comencem!');
+  // Sense capçalera: «Et toca a tu» forma part de la conversa.
+  await expect(page.locator('#coach-status')).toHaveCount(0);
+  // En respondre, la conversa es desplaça fins on comença el text nou, no fins al final.
+  await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '150px'; c.scrollTop = 0; });
+  await page.getByRole('button', { name: 'No, tot està tranquil' }).click();
+  await expect(title(page)).toHaveText('No ben bé. Torna-hi.');
+  await page.waitForTimeout(800);
+  const pos = await page.evaluate(() => {
+    const c = document.getElementById('chat')!.getBoundingClientRect();
+    const you = [...document.querySelectorAll('#chat .msg.from-coach')].at(-1)!.getBoundingClientRect();
+    return { chatTop: c.top, chatBottom: c.bottom, youTop: you.top };
+  });
+  expect(pos.youTop).toBeGreaterThanOrEqual(pos.chatTop - 1);
+  expect(pos.youTop).toBeLessThan(pos.chatBottom);
+});
+
+test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
+  await waitYourTurn(page);
+  await expect(page.locator('#coach-actions')).toContainText('Ajuda opcional');
+  await expect(page.locator('#coach-actions.optional')).toBeVisible();
+  await page.locator('#menu-btn').click();
+  await expect(page.locator('.legend')).toContainText('Pregunta per a tu');
+});
+
+test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Entès»', async ({ page }) => {
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await type(page, 'Dxf7+');
+  await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'No ho sé' }).click();
+  await page.getByRole('button', { name: 'Què era millor?' }).click();
+  await expect(page.locator('#rewind')).toBeVisible();
+  await expect(page.locator('#rewind')).toContainText('Tornem enrere');
+  await expect(page.locator('#understood')).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#moves .mv')).toHaveCount(1); // el rival encara no ha mogut
+  await page.locator('#understood').click();
+  await expect(page.locator('#rewind')).toBeHidden();
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {
