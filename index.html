@@ -19,11 +19,10 @@
         <button type="button" data-mode="play" aria-pressed="true">Juga</button>
         <button type="button" data-mode="review" aria-pressed="false">Revisa una partida</button>
       </nav>
-      <label class="switch" title="L’entrenador llegeix en veu alta cada missatge">
-        <input type="checkbox" id="auto-voice">
-        <span class="switch-track" aria-hidden="true"></span>
-        <span>Veu</span>
-      </label>
+      <button type="button" class="menu-btn" id="menu-btn" aria-haspopup="dialog" aria-controls="menu" aria-label="Menú">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span class="mode-name" id="mode-name">Juga</span>
+      </button>
     </header>
 
     <main class="layout">
@@ -58,10 +57,14 @@
               <span>Escolta</span>
             </button>
           </div>
-          <div id="chat" class="chat" role="log" aria-live="polite" aria-label="Conversa amb l’entrenador"></div>
-          <div id="coach-extra"></div>
-          <div id="coach-options" class="options" role="group" aria-label="Tria una resposta"></div>
-          <div id="coach-actions" class="actions"></div>
+          <div id="chat" class="chat" role="log" aria-live="polite" aria-label="Conversa amb l’entrenador (el més recent, a dalt)">
+            <div id="coach-reply" class="reply">
+              <div id="coach-options" class="options" role="group" aria-label="Tria una resposta"></div>
+              <div id="coach-extra"></div>
+              <div id="coach-actions" class="actions"></div>
+            </div>
+          </div>
+          <button type="button" class="new-msgs" id="new-msgs" hidden>↑ Missatges nous</button>
         </section>
 
         <section class="panel" aria-labelledby="moves-title">
@@ -74,6 +77,19 @@
         </section>
       </aside>
     </main>
+
+    <dialog id="menu" class="menu" aria-label="Menú">
+      <form method="dialog" class="menu-body">
+        <p class="menu-title">Què vols fer?</p>
+        <button type="button" class="menu-item" data-go="play">♞ Juga contra Stockfish</button>
+        <button type="button" class="menu-item" data-go="review">↺ Revisa una partida (PGN)</button>
+        <button type="button" class="menu-item" data-go="new">＋ Nova partida</button>
+        <p class="menu-title">Opcions</p>
+        <label class="check"><input type="checkbox" id="typing"><span><strong>Escriure les jugades amb el teclat</strong><br>Mostra un camp sota el tauler per escriure Cf3, e4, 0-0…</span></label>
+        <label class="check"><input type="checkbox" id="auto-voice"><span><strong>Llegir els missatges en veu alta</strong><br>Experimental: la veu del dispositiu llegeix cada missatge de l’entrenador.</span></label>
+        <button value="close" class="btn secondary">Tanca</button>
+      </form>
+    </dialog>
 
     <dialog id="new-game" aria-labelledby="new-game-title">
       <form method="dialog" class="dialog">

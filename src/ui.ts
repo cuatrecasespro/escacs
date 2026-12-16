@@ -35,11 +35,47 @@ let lastSpoken = '';
 
 const paragraphs = (t?: string | string[]) => (Array.isArray(t) ? t : t ? [t] : []).filter(Boolean);
 
-/** Coach message: appended to the conversation. Thinking messages show as a typing line instead. */
+/*
+ * The conversation runs newest-first: the latest message sits at the top,
+ * right under the board on a phone, with its answers and buttons just below
+ * it. Older messages follow. If the learner has scrolled away to reread,
+ * new messages don't yank them back; a «↑ Missatges nous» button appears.
+ */
+const MAX_MESSAGES = 80;
+
+function atLatest() {
+  const chat = $('chat');
+  return chat.scrollTop <= 24 && chat.getBoundingClientRect().top >= -24;
+}
+
+export function goLatest(smooth = true) {
+  const chat = $('chat');
+  chat.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+  const top = chat.getBoundingClientRect().top;
+  if (top < 0) window.scrollBy({ top: top - 12 - (document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0), behavior: smooth ? 'smooth' : 'auto' });
+  $('new-msgs').hidden = true;
+}
+
+function post(el: HTMLElement, notify = true) {
+  const chat = $('chat');
+  const follow = atLatest();
+  const height = chat.scrollHeight;
+  chat.querySelector('.typing')?.remove();
+  chat.prepend(el);
+  el.after($('coach-reply'));
+  const msgs = chat.querySelectorAll('.msg');
+  for (let i = MAX_MESSAGES; i < msgs.length; i++) msgs[i]!.remove();
+  if (follow) { goLatest(); return; }
+  // Rereading: keep the same messages in view (scroll anchoring is off for the chat).
+  const grew = chat.scrollHeight - height;
+  if (chat.scrollHeight > chat.clientHeight + 1 && getComputedStyle(chat).overflowY !== 'visible') chat.scrollTop += grew;
+  else window.scrollBy({ top: grew, behavior: 'auto' });
+  if (notify) $('new-msgs').hidden = false;
+}
+
+/** Coach message, added at the top of the conversation. Thinking messages show as a typing line instead. */
 export function say(m: Say) {
   const card = $('coach');
-  const chat = $('chat');
-  chat.querySelector('.typing')?.remove();
   card.dataset.tone = m.tone ?? 'neutral';
   card.classList.toggle('busy', m.tone === 'thinking');
   if (m.status !== undefined) $('coach-status').textContent = m.status;
@@ -51,8 +87,7 @@ export function say(m: Say) {
     t.className = 'msg from-coach typing';
     t.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
     t.append(document.createTextNode(m.title));
-    chat.append(t);
-    scrollChat();
+    post(t, false);
     return;
   }
   const bubble = document.createElement('div');
@@ -69,9 +104,7 @@ export function say(m: Say) {
   h.className = 'msg-title';
   h.textContent = m.title;
   bubble.append(h, ...paragraphs(m.text).map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
-  chat.append(bubble);
-  while (chat.children.length > 80) chat.firstElementChild!.remove();
-  scrollChat();
+  post(bubble);
   lastSpoken = [m.title, ...paragraphs(m.text)].join('. ');
   if (m.quiet) stopVoice();
   else if (voice.auto) void speak(speechText(lastSpoken));
@@ -79,19 +112,26 @@ export function say(m: Say) {
 
 /** The learner's reply, shown on the right of the conversation. */
 export function youSay(text: string) {
-  const chat = $('chat');
-  chat.querySelector('.typing')?.remove();
   const b = document.createElement('div');
   b.className = 'msg you';
   b.textContent = text;
-  chat.append(b);
-  scrollChat();
+  post(b);
 }
 
 export function clearChat() {
-  $('chat').replaceChildren();
+  const chat = $('chat');
+  for (const m of chat.querySelectorAll('.msg')) m.remove();
+  chat.prepend($('coach-reply'));
   setOptions([]);
   $('coach-extra').replaceChildren();
+  $('new-msgs').hidden = true;
+}
+
+export function initChat() {
+  const hide = () => { if (atLatest()) $('new-msgs').hidden = true; };
+  $('chat').addEventListener('scroll', hide, { passive: true });
+  window.addEventListener('scroll', hide, { passive: true });
+  $('new-msgs').addEventListener('click', () => goLatest());
 }
 
 export function setOptions(options: Choice[]) {
@@ -111,11 +151,6 @@ export function setActions(actions: Action[]) {
 }
 
 export const setStatus = (s: string) => { $('coach-status').textContent = s; };
-
-function scrollChat() {
-  const chat = $('chat');
-  chat.scrollTop = chat.scrollHeight;
-}
 
 export function listen() { void speak(speechText(lastSpoken)); }
 
@@ -247,7 +282,13 @@ export function renderMoves(moves: Move[], quality: (Quality | null | undefined)
     li.append(n, cell(slots[i] ?? null), ...(i + 1 < slots.length ? [cell(slots[i + 1] ?? null)] : []));
     list.append(li);
   }
-  list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  // Scroll only the list itself: scrollIntoView would also scroll the page on a phone.
+  const cur = list.querySelector<HTMLElement>('.current');
+  if (cur) {
+    const top = cur.offsetTop - list.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + cur.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + cur.offsetHeight - list.clientHeight;
+  }
 
   function cell(ply: number | null) {
     const el = document.createElement(onPick && ply !== null ? 'button' : 'span');

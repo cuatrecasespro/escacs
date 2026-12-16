@@ -6,7 +6,7 @@ import type { Color } from 'chess.js';
 import { parseMove } from './chessca';
 import { LEVELS, currentGame, enterPlay, leavePlay, initPlay, loadSettings, playTyped, resumePlay, startGame, type Settings } from './play';
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped } from './review';
-import { board, listen, mountBoard, say, voice } from './ui';
+import { board, initChat, listen, mountBoard, say, voice } from './ui';
 import { stop as stopVoice } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,6 +14,7 @@ type Mode = 'play' | 'review';
 let mode: Mode = 'play';
 
 mountBoard();
+initChat();
 
 /* ---------------------------------------------------------------- modes */
 
@@ -24,7 +25,7 @@ function setMode(next: Mode) {
   if (mode === 'play' && next !== 'play') leavePlay();
   mode = next;
   document.body.dataset.mode = next;
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.setAttribute('aria-pressed', String(b.dataset.mode === next));
+  syncTabs();
   $('move-input').setAttribute('placeholder', next === 'play' ? 'Per exemple: Cf3, e4, 0-0' : 'Prova una jugada: Cf3, e4…');
   if (next === 'play') enterPlay(); else enterReview();
 }
@@ -61,7 +62,10 @@ dialog.addEventListener('close', () => {
   if (mode !== 'play') { mode = 'play'; document.body.dataset.mode = 'play'; syncTabs(); }
   startGame(s, new URLSearchParams(location.search).get('fen') ?? undefined);
 });
-const syncTabs = () => { for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); };
+function syncTabs() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  $('mode-name').textContent = mode === 'play' ? 'Juga' : 'Revisa';
+}
 
 initPlay({
   newGame: openNewGame,
@@ -70,10 +74,31 @@ initPlay({
 
 /* ------------------------------------------------------- voice & input */
 
+/* Menu: modes and options live here, so on a phone the top bar stays small. */
+const menu = $<HTMLDialogElement>('menu');
+$('menu-btn').addEventListener('click', () => menu.showModal());
+menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
+for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-go]')) b.addEventListener('click', () => {
+  menu.close();
+  const go = b.dataset.go;
+  if (go === 'new') openNewGame();
+  else setMode(go as Mode);
+});
+
+const typing = $<HTMLInputElement>('typing');
+const applyTyping = (on: boolean) => { document.body.dataset.typing = on ? '1' : '0'; };
+const storedTyping = localStorage.getItem('escac.typing');
+// Default: on with a keyboard and mouse, off on touch screens (moving on the board is easier there).
+typing.checked = storedTyping ? storedTyping === '1' : !matchMedia('(pointer: coarse)').matches;
+applyTyping(typing.checked);
+typing.addEventListener('change', () => { localStorage.setItem('escac.typing', typing.checked ? '1' : '0'); applyTyping(typing.checked); });
+
 const auto = $<HTMLInputElement>('auto-voice');
 auto.checked = voice.auto;
+document.body.dataset.voice = voice.auto ? '1' : '0';
 auto.addEventListener('change', () => {
   voice.auto = auto.checked;
+  document.body.dataset.voice = auto.checked ? '1' : '0';
   localStorage.setItem('escac.voice', auto.checked ? '1' : '0');
   if (auto.checked) listen(); else stopVoice();
 });

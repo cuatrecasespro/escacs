@@ -234,7 +234,7 @@ export function reasons(move: Move, opts: { you?: Color; next?: Move | null } = 
   const wasHanging = hanging(move.before, c), nowHanging = new Set(hanging(move.after, c).map((d) => d.square));
   for (const d of wasHanging) {
     if (d.square === move.from) { if (!nowHanging.has(move.to as Square)) add('escape', `Posa ${PIECE[move.piece][0]} a recer.`, [move.to as Square], VALUE[d.type] / 3); }
-    else if (!nowHanging.has(d.square)) add('defend', `Defensa ${ref(d.type, d.square, c, you && c === you ? you : undefined)}.`, [d.square], VALUE[d.type] / 3);
+    else if (!nowHanging.has(d.square)) add('defend', `Defensa ${ref(d.type, d.square, c, you)}.`, [d.square], VALUE[d.type] / 3);
   }
   if (opts.next && opts.next.color === c && (opts.next.captured || /[+#]$/.test(opts.next.san)))
     add('prepare', `Prepara ${sanCa(opts.next.san)}.`, [opts.next.to as Square]);
@@ -275,7 +275,7 @@ export function reasons(move: Move, opts: { you?: Color; next?: Move | null } = 
   if (move.piece !== 'p' && move.piece !== 'k') {
     const guarded = pieces(after, c).filter((p) => p.type !== 'k' && p.type !== 'p' && p.square !== move.to
       && controls(after, move.to as Square).includes(p.square) && before.attackers(p.square, c).length < after.attackers(p.square, c).length);
-    if (guarded[0]) add('defend', `Reforça ${PIECE[guarded[0].type][0]} ${fromSq(guarded[0].square)}.`, [guarded[0].square], -2);
+    if (guarded[0]) add('defend', `Reforça ${ref(guarded[0].type, guarded[0].square, c, you)}.`, [guarded[0].square], -2);
   }
   if (/[+#]$/.test(move.san) && !out.length) add('check', 'Fa escac.', []);
   if (!out.length && 'nbrq'.includes(move.piece)) {

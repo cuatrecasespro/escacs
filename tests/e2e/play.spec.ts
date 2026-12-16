@@ -78,7 +78,7 @@ test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => 
   await expect(title(page)).toHaveText('Exacte!');
   await expect(page.locator('#chat .msg.you')).toHaveCount(2);
   await type(page, 'Dxe5+');
-  await expect(page.locator('#chat .msg.you').last()).toHaveText('Jugo Dxe5+');
+  await expect(page.locator('#chat .msg.you').first()).toHaveText('Jugo Dxe5+');
 });
 
 test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) => {
@@ -89,6 +89,29 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
   expect(board.x + board.width).toBeLessThanOrEqual(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await expect(page.locator('#start')).toBeVisible();
+  // La barra superior és petita i el menú porta als modes.
+  expect((await page.locator('.topbar').boundingBox())!.height).toBeLessThan(60);
+  await page.locator('#menu-btn').click();
+  await page.getByRole('button', { name: '↺ Revisa una partida (PGN)' }).click();
+  await expect(page.locator('#mode-name')).toHaveText('Revisa');
+});
+
+test('la conversa va de baix a dalt i no em fa saltar si estic rellegint', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
+  await expect(title(page)).toHaveText('Abans de moure: hi ha res en perill?', { timeout: 20_000 });
+  // El missatge més nou és el primer i les respostes hi són just a sota.
+  const first = await page.locator('#chat > *').first().getAttribute('class');
+  expect(first).toContain('from-coach');
+  expect(await page.locator('#chat > *').nth(1).getAttribute('id')).toBe('coach-reply');
+  // Si m’allunyo a rellegir, un missatge nou no em mou: surt el botó.
+  await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '150px'; c.style.overflow = 'auto'; c.scrollTop = 200; });
+  await expect.poll(() => page.locator('#chat').evaluate((c) => c.scrollTop)).toBeGreaterThan(50);
+  const before = await page.locator('#chat').evaluate((c) => c.scrollTop);
+  await page.getByRole('button', { name: 'No, tot està tranquil' }).evaluate((b: HTMLElement) => b.click());
+  await expect(page.locator('#new-msgs')).toBeVisible();
+  expect(await page.locator('#chat').evaluate((c) => c.scrollTop)).toBeGreaterThanOrEqual(before);
+  await page.locator('#new-msgs').click();
+  await expect(page.locator('#new-msgs')).toBeHidden();
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {

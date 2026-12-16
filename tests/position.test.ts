@@ -63,6 +63,13 @@ describe('què fa una jugada', () => {
   });
 });
 
+describe('referències des del punt de vista de l’alumne', () => {
+  it('diu «del rival» quan reforça una peça del rival', () => {
+    const m = new Chess('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3').move('Nge7');
+    expect(reasonText(reasons(m, { you: 'w' }))).toContain('Reforça l’alfil de c8 del rival.');
+  });
+});
+
 describe('objectiu d’un pla', () => {
   it('anomena el material guanyat i diu per què', () => {
     const m = new Chess('rnbqkb1r/ppp1pppp/5n2/8/2pPP3/2N5/PP3PPP/R1BQKBNR w KQkq - 1 5').move('Bxc4');
