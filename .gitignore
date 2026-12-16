@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/engine/
+public/voice-worker.js
+playwright-report/
+test-results/
+.vercel

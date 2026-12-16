@@ -1,0 +1,585 @@
+// A full game against Stockfish. The rival plays; the coach sits beside the
+// learner, judges every move with full-strength Stockfish, asks questions
+// (answered with options or on the board) and explains plans.
+import { Chess, type Color, type Move, type Square } from 'chess.js';
+import {
+  QUALITY, classify, cpOf, evalPhrase, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  type Line, type Quality, type Threat,
+} from './analysis';
+import { PIECE, describe, fromSq, hanging, nullMove, other, replay, sanCa } from './chessca';
+import { engines, toUci, type SearchResult } from './engine';
+import { findPlan, planText } from './plans';
+import { reasonText, reasons } from './position';
+import { dangerQuiz, rivalIdeaQuiz, type Quiz } from './questions';
+import {
+  arrow, board, clearChat, renderMoves, revealBoard, say, setActions, setEval, setPlayers, setStatus, setToolbar, youSay,
+  type Action, type Choice,
+} from './ui';
+
+export interface Level { name: string; desc: string; elo?: number; skill?: number; movetime: number }
+export const LEVELS: Level[] = [
+  { name: 'Aprenent', desc: 'Fa jugades raonables però s’equivoca sovint.', skill: 3, movetime: 250 },
+  { name: 'Club', desc: 'Com un jugador de club (≈1500 Elo).', elo: 1500, movetime: 450 },
+  { name: 'Fort', desc: 'Un rival sòlid de torneig (≈1900 Elo).', elo: 1900, movetime: 700 },
+];
+
+export interface Settings { color: Color | 'r'; level: number; stop: boolean; ask: boolean }
+const defaults: Settings = { color: 'w', level: 1, stop: true, ask: true };
+const clampLevel = (s: Settings): Settings => ({ ...s, level: Math.max(0, Math.min(LEVELS.length - 1, Number(s.level) || 0)) });
+export const loadSettings = (): Settings => clampLevel({ ...defaults, ...JSON.parse(localStorage.getItem('escac.settings') ?? '{}') });
+
+/** The coach always analyses at full strength, with equal time for every comparison. */
+const COACH_MS = 1000;
+const VERIFY_MS = 2200;
+
+type Phase = 'you' | 'checking' | 'paused' | 'question' | 'rival' | 'over';
+
+let game = new Chess();
+let you: Color = 'w';
+let settings = loadSettings();
+let quality: (Quality | null)[] = [];
+let phase: Phase = 'you';
+let token = 0;
+let current: Promise<SearchResult> | null = null; // the coach's analysis of the position you face
+let hint = 0;
+let busy = false; // a coach request (plan, hint) is running
+let asked = 0; // rival moves since the last «què vol el rival?» question
+let lastDangerPly = -9;
+let lastReview: { fen: string; best: Line; q: Quality } | null = null;
+let onReview: (pgn: string, you: Color) => void = () => {};
+let openDialog: () => void = () => {};
+
+const level = () => LEVELS[settings.level] ?? LEVELS[1]!;
+const history = () => game.history({ verbose: true });
+const live = (t: number) => () => t === token;
+
+export function initPlay(hooks: { review: (pgn: string, you: Color) => void; newGame: () => void }) {
+  onReview = hooks.review;
+  openDialog = hooks.newGame;
+}
+
+/* ---------------------------------------------------------------- state */
+
+function save() {
+  localStorage.setItem('escac.game', JSON.stringify({ pgn: game.pgn(), you, quality, settings, over: phase === 'over' }));
+}
+
+export function resumePlay(): boolean {
+  const raw = localStorage.getItem('escac.game');
+  if (!raw) return false;
+  try {
+    const s = JSON.parse(raw);
+    if (s.over) return false;
+    const g = new Chess();
+    g.loadPgn(s.pgn);
+    game = g; you = s.you; quality = s.quality ?? []; settings = clampLevel({ ...defaults, ...s.settings });
+    board.orientation = you;
+    clearChat();
+    renderAll();
+    if (game.turn() === you) yourTurn({ title: 'Continuem la partida', text: 'Et toca a tu.' });
+    else void rivalMove();
+    return true;
+  } catch { return false; }
+}
+
+export function enterPlay() {
+  board.orientation = you;
+  renderAll();
+  if (phase === 'over' || game.isGameOver()) finish();
+  else if (game.turn() === you) yourTurn({ title: 'Tornem a la partida', text: 'Et toca a tu.' });
+  else void rivalMove();
+}
+
+/** Leaving the play tab cancels pending engine work. */
+export function leavePlay() { token++; }
+
+export function startGame(s: Settings, fen?: string) {
+  settings = clampLevel(s);
+  localStorage.setItem('escac.settings', JSON.stringify(settings));
+  token++;
+  game = new Chess(fen);
+  you = s.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
+  quality = [];
+  lastReview = null;
+  asked = 0;
+  lastDangerPly = -9;
+  askedAbout = new Set();
+  board.orientation = you;
+  clearChat();
+  renderAll();
+  const intro = `Jugues amb ${you === 'w' ? 'blanques' : 'negres'} contra Stockfish de nivell ${level().name.toLowerCase()}. Jo seré al teu costat: miraré cada jugada, et faré preguntes i t’explicaré els plans.`;
+  if (game.turn() === you) yourTurn({ title: 'Comencem!', text: [intro, 'Mou una peça al tauler o escriu la jugada.'] });
+  else { say({ title: 'Comencem!', text: [intro, 'Comença el rival.'], status: 'Pensant' }); void rivalMove(); }
+}
+
+function renderAll(shapes = [] as ReturnType<typeof arrow>[], movable = false, marks: Partial<Record<Square, string>> = {}) {
+  const moves = history();
+  board.show({ fen: game.fen(), lastMove: moves.at(-1) ?? null, movable: movable ? you : null, onMove: movable ? userMove : undefined, shapes, marks });
+  renderMoves(moves, quality, moves.length);
+  const rival = `Stockfish · ${level().name}`;
+  if (board.orientation === you) setPlayers(rival, 'Tu'); else setPlayers('Tu', rival);
+  toolbar();
+}
+
+function toolbar() {
+  setToolbar([
+    { label: 'Nova partida', icon: '＋ Nova', run: () => openDialog() },
+    { label: 'Desfés la darrera jugada', icon: '↶ Desfés', run: takeBack, disabled: phase !== 'you' || history().length < (game.turn() === you ? 2 : 1) },
+    { label: 'Gira el tauler', icon: '⇅ Gira', run: () => { board.flip(); setEval(null); } },
+    { label: 'Abandona', icon: '⚑', run: resign, disabled: phase === 'over' },
+  ]);
+}
+
+/* ----------------------------------------------------------- your turn */
+
+const turnActions = (): Action[] => [
+  { label: 'Quin és el meu pla?', run: () => void myPlan(), kind: 'secondary', id: 'my-plan' },
+  { label: 'Què vol el rival?', run: () => void rivalPlan(), kind: 'secondary', id: 'rival-plan' },
+  { label: 'Dona’m una pista', run: () => void giveHint(), kind: 'quiet', id: 'hint' },
+];
+
+function analyseCurrent() {
+  const t = token;
+  const fen = game.fen();
+  current = engines().coach.search(fen, { movetime: COACH_MS });
+  void current.then((r) => { if (t === token && game.fen() === fen && r.lines[0]) setEval(whiteCp(r.lines[0].score, fen)); });
+}
+
+/** Hands the board to the learner. A message is optional (the previous one may already say it). */
+function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutral' | 'good' | 'warn'; badge?: Quality }, shapes: ReturnType<typeof arrow>[] = [], quiet = false) {
+  phase = 'you';
+  hint = 0;
+  analyseCurrent();
+  renderAll(shapes, true);
+  if (msg) say({ ...msg, badge: msg.badge ? { label: QUALITY[msg.badge].label, quality: msg.badge } : undefined, actions: turnActions(), status: 'Et toca a tu' });
+  else { setActions(turnActions()); setStatus('Et toca a tu'); }
+  save();
+  // A safety check before moving, only when something really is in danger and Stockfish agrees it matters.
+  const ply = history().length;
+  if (!settings.ask || quiet || ply - lastDangerPly < 4) return;
+  const t = token, fen = game.fen();
+  void current!.then((r) => {
+    if (t !== token || phase !== 'you' || game.fen() !== fen || busy) return;
+    const [best] = replay(fen, r.lines[0]?.uci.slice(0, 1) ?? []);
+    const quiz = dangerQuiz(fen, you, Math.random, (sq) => !!best && best.to === sq && !!best.captured);
+    if (!quiz || quiz.squares.every((s) => askedAbout.has(s))) return;
+    lastDangerPly = ply;
+    askedAbout = new Set(quiz.squares);
+    ask(quiz, () => {}, true);
+  });
+}
+let askedAbout = new Set<string>();
+
+/** Shows a multiple-choice question. `keepBoard` lets the learner move instead of answering. */
+function ask(q: Quiz, then: () => void, keepBoard = false) {
+  let tries = 0;
+  const marks: Partial<Record<Square, string>> = {};
+  const choose = (correct: boolean) => {
+    if (correct) {
+      for (const s of q.squares) marks[s] = 'target';
+      if (keepBoard) board.annotate([], marks);
+      say({ title: 'Exacte!', text: q.answer, tone: 'good', status: keepBoard ? 'Et toca a tu' : undefined, options: [] });
+      then();
+    } else if (++tries < 2) {
+      say({ title: 'No ben bé. Torna-hi.', tone: 'question', options: choices() });
+    } else {
+      for (const s of q.squares) marks[s] = 'target';
+      if (keepBoard) board.annotate([], marks);
+      say({ title: 'Mira-ho així', text: q.answer, tone: 'warn', options: [] });
+      then();
+    }
+  };
+  const choices = (): Choice[] => [
+    ...q.options.map((o) => ({ label: o.label, run: () => choose(o.correct) })),
+    { label: 'No ho sé', run: () => { tries = 2; choose(false); } },
+  ];
+  say({ title: q.prompt, tone: 'question', options: choices(), status: keepBoard ? 'Et toca a tu' : 'Pregunta' });
+}
+
+async function giveHint(fromChip = false) {
+  const t = token;
+  hint = Math.min(hint + 1, 3);
+  if (!fromChip) youSay('Dona’m una pista');
+  const r = await current!;
+  if (t !== token || phase !== 'you') return;
+  const best = r.lines[0];
+  if (!best) return;
+  const fen = game.fen();
+  const [move] = replay(fen, best.uci.slice(0, 1));
+  if (!move) return;
+  if (hint === 1) {
+    const mine = hanging(fen, you);
+    const text = /[+#]$/.test(move.san) || move.captured
+      ? 'Hi ha una jugada forçant. Repassa tots els escacs i totes les captures que tens.'
+      : mine.length ? `Compte: ${PIECE[mine[0]!.type][0]} ${fromSq(mine[0]!.square)} pot caure. Protegeix-ho o fes alguna cosa més forta.`
+      : 'No hi ha res urgent. Pensa un pla: quina peça fa menys feina, i on estaria millor?';
+    say({ title: 'Pista 1', text, tone: 'question' });
+  } else if (hint === 2) {
+    board.annotate([], { [move.from]: 'hint' });
+    say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'question' });
+  } else {
+    board.annotate([arrow(move.from, move.to, 'green')], {});
+    say({ title: 'La meva proposta', text: explainBest(fen, best.uci, you), tone: 'good' });
+  }
+}
+
+async function myPlan() {
+  if (phase !== 'you' || busy) return;
+  busy = true;
+  try { await myPlanInner(); } finally { busy = false; }
+}
+async function myPlanInner() {
+  const t = token;
+  const fen = game.fen();
+  youSay('Quin és el meu pla?');
+  say({ title: 'Penso en un pla…', tone: 'thinking', quiet: true });
+  const best = (await current!).lines[0];
+  if (t !== token) return;
+  if (best && isTactic(fen, best.uci, you)) {
+    say({
+      title: 'Abans de cap pla, mira bé',
+      text: 'Hi ha una jugada que guanya material ara mateix. Busca escacs, captures i amenaces.',
+      tone: 'question',
+      options: [
+        { label: 'Dona’m una pista', run: () => { hint = 0; void giveHint(true); } },
+        { label: 'Vull el pla igualment', run: () => { busy = true; void showPlan(fen, you, t).finally(() => { busy = false; }); } },
+      ],
+    });
+    return;
+  }
+  await showPlan(fen, you, t);
+}
+
+async function rivalPlan() {
+  if (phase !== 'you' || busy) return;
+  busy = true;
+  try { await rivalPlanInner(); } finally { busy = false; }
+}
+async function rivalPlanInner() {
+  const t = token;
+  const fen = game.fen();
+  youSay('Què vol el rival?');
+  const nf = nullMove(fen);
+  if (!nf) { say({ title: 'Estàs en escac', text: 'Primer de tot has de sortir de l’escac.', tone: 'warn' }); return; }
+  say({ title: 'Miro què faria el rival si tornés a jugar…', tone: 'thinking', quiet: true });
+  const r = await engines().coach.search(nf, { movetime: 700 });
+  if (t !== token) return;
+  const threat = explainThreat(nf, r.lines[0]?.uci ?? [], you);
+  if (threat) {
+    board.annotate([arrow(threat.move.from, threat.move.to, 'red')]);
+    say({ title: 'Compte: hi ha una amenaça', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn', status: 'Et toca a tu' });
+    return;
+  }
+  await showPlan(fen, other(you), t);
+}
+
+async function showPlan(fen: string, side: Color, t: number) {
+  say({ title: side === you ? 'Busco un pla per a tu…' : 'Busco el pla del rival…', tone: 'thinking', quiet: true });
+  const plan = await findPlan(engines().coach, fen, side, you, live(t));
+  if (t !== token || game.fen() !== fen) return;
+  if (!plan) { say({ title: 'No he trobat cap pla clar', text: 'Millora la peça que fa menys feina i vigila les amenaces.', tone: 'neutral' }); return; }
+  const colours = side === you ? (['green', 'blue', 'yellow', 'yellow'] as const) : (['red', 'yellow', 'yellow', 'yellow'] as const);
+  board.annotate(plan.steps.map((s, i) => arrow(s.move.from, s.move.to, colours[i]!)));
+  say({
+    title: side === you ? `El teu pla: ${lower(plan.goal.title)}` : `El rival vol ${lower(plan.goal.title)}`,
+    text: planText(plan, you),
+    tone: side === you ? 'good' : 'warn',
+    status: 'Et toca a tu',
+  });
+}
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/* -------------------------------------------------------- after your move */
+
+export function playTyped(text: string, parse: (fen: string, t: string) => Move | null): boolean {
+  if (phase !== 'you') return false;
+  const m = parse(game.fen(), text);
+  if (!m) return false;
+  userMove(m);
+  return true;
+}
+
+async function judge(before: string, lan: string, ms: number, pre?: Promise<SearchResult> | null) {
+  const best = (await (pre ?? engines().coach.search(before, { movetime: ms }))).lines[0];
+  const played = best && best.uci[0] === lan ? best : (await engines().coach.search(before, { movetime: ms, searchmoves: [lan] })).lines[0];
+  return { best, played };
+}
+
+async function userMove(move: Move) {
+  if (phase !== 'you') return;
+  const t = token;
+  const before = game.fen();
+  const pre = current;
+  game.move(move.san);
+  phase = 'checking';
+  renderAll();
+  youSay(`Jugo ${sanCa(move.san)}`);
+  say({ title: 'Miro la teva jugada…', tone: 'thinking', quiet: true, status: 'Pensant', actions: [] });
+  const lan = toUci(move);
+  let { best, played } = await judge(before, lan, COACH_MS, pre);
+  if (t !== token) return;
+  if (!best || !played) { await rivalMove(); return; }
+  let q = judgeMove(before, best, played, lan);
+  if (q === 'mistake' || q === 'blunder') {
+    // Before stopping the learner, check again with more time.
+    ({ best, played } = await judge(before, lan, VERIFY_MS));
+    if (t !== token) return;
+    if (!best || !played) { await rivalMove(); return; }
+    q = judgeMove(before, best, played, lan);
+  }
+  quality[history().length - 1] = q;
+  lastReview = { fen: before, best, q };
+  renderMoves(history(), quality, history().length);
+  save();
+  if (game.isGameOver()) { finish(); return; }
+  if (settings.stop && (q === 'mistake' || q === 'blunder')) { pause(move, before, best, played, q); return; }
+
+  const why = reasonText(reasons(move, { you, next: nextOwn(replay(before, played.uci.slice(0, 3))) }), 2);
+  const badge = { label: QUALITY[q].label, quality: q };
+  if (q === 'inaccuracy') {
+    say({
+      title: 'Jugable, però hi havia una cosa millor', badge, tone: 'warn', status: 'Pregunta',
+      text: why ? `${sanCa(move.san)}: ${lower(why)}` : undefined,
+      options: [
+        { label: 'Ensenya-me-la', run: () => { say({ title: 'Era millor…', text: explainBest(before, best!.uci, you, refutationOf(game.fen(), played!.uci.slice(1))), tone: 'neutral' }); void rivalMove(); } },
+        { label: 'Segueix', run: () => void rivalMove() },
+      ],
+    });
+    return;
+  }
+  const praise: Record<Quality, string> = {
+    best: 'Molt bé! És la millor jugada.', excellent: 'Molt bona jugada.', good: 'Bona jugada.',
+    inaccuracy: '', mistake: 'Aquesta jugada et costa avantatge.', blunder: 'Aquesta jugada et pot sortir cara.',
+  };
+  say({ title: praise[q], text: isSlip(q) ? explainRefutation(game.fen(), played.uci.slice(1), you) : why ? `${sanCa(move.san)}: ${lower(why)}` : undefined, badge, tone: isSlip(q) ? 'warn' : 'good' });
+  await rivalMove();
+}
+
+function pause(move: Move, before: string, best: Line, played: Line, q: Quality) {
+  const missed = missedCapture(before, best, played);
+  if (missed) { pauseMissed(move, before, best, missed, q); return; }
+  const after = game.fen();
+  const refutation = played.uci.slice(1);
+  const [reply] = replay(after, refutation.slice(0, 1));
+  if (!reply) { void rivalMove(); return; }
+  let tries = 0;
+  const badge = { label: QUALITY[q].label, quality: q };
+  const reveal = (found: boolean) => {
+    phase = 'paused';
+    board.show({ fen: after, lastMove: move, shapes: [arrow(reply.from, reply.to, 'red')] });
+    say({
+      title: found ? 'Exacte, ho has vist!' : 'Mira què pot fer el rival',
+      text: [explainRefutation(after, refutation, you), evalPhrase(played.score, before.split(' ')[1] === 'w', you)],
+      tone: 'warn', badge, status: 'Pausa',
+      actions: [
+        { label: 'Desfés i busca una altra jugada', run: () => takeBackOne(reply), kind: 'primary', id: 'retry' },
+        { label: 'Què era millor?', run: () => { youSay('Què era millor?'); showBest(); }, kind: 'secondary' },
+        { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
+      ],
+    });
+  };
+  const showBest = () => {
+    const [m] = replay(before, best.uci.slice(0, 1));
+    if (!m) return;
+    say({
+      title: 'Una jugada millor', text: explainBest(before, best.uci, you, refutationOf(after, refutation)), tone: 'good', status: 'Pausa',
+      actions: [
+        { label: 'Desfés i prova-la', run: () => takeBackOne(reply, [arrow(m.from, m.to, 'green')]), kind: 'primary' },
+        { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
+      ],
+    });
+  };
+  phase = 'question';
+  board.show({
+    fen: after, lastMove: move,
+    onSquare: (sq) => {
+      if (phase !== 'question') return;
+      youSay(`Toco ${sq}`);
+      if (sq === reply.from || sq === reply.to) { reveal(true); return; }
+      if (++tries >= 2) { reveal(false); return; }
+      board.annotate([], { [sq]: 'wrong' });
+      say({ title: 'No és aquesta', text: 'Busca una peça del rival que pugui capturar, fer escac o atacar alguna cosa grossa. Prova-ho una altra vegada.', tone: 'question', status: 'Pregunta' });
+    },
+  });
+  say({
+    title: q === 'blunder' ? 'Atura’t un moment!' : 'Espera, pensa-ho un moment',
+    text: [`Has jugat ${sanCa(move.san)}. Abans que el rival respongui: què creus que pot fer ara?`, 'Toca la peça que mouria el rival, o la casella on aniria.'],
+    tone: 'question', badge, status: 'Pregunta',
+    options: [{ label: 'No ho sé', run: () => reveal(false) }],
+    actions: [
+      { label: 'Desfés-la', run: () => takeBackOne(reply), kind: 'secondary' },
+      { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
+    ],
+  });
+  revealBoard();
+}
+
+/** The mistake was not seeing a capture (often a recapture): ask for it on the position before the move. */
+function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Quality) {
+  let tries = 0;
+  const badge = { label: QUALITY[q].label, quality: q };
+  const target = `${PIECE[missed.captured!][0]} ${fromSq(missed.to)}`;
+  const reveal = (found: boolean) => {
+    phase = 'paused';
+    board.show({ fen: before, shapes: [arrow(missed.from, missed.to, 'green')] });
+    say({
+      title: found ? 'Exacte, aquesta!' : 'Mira-ho',
+      text: [`${sanCa(missed.san)} capturava ${target}.`, explainBest(before, best.uci, you)],
+      tone: 'warn', badge, status: 'Pausa',
+      actions: [
+        { label: 'Desfés i juga-la', run: () => takeBackOne(null, [arrow(missed.from, missed.to, 'green')]), kind: 'primary', id: 'retry' },
+        { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
+      ],
+    });
+  };
+  phase = 'question';
+  board.show({
+    fen: before,
+    onSquare: (sq) => {
+      if (phase !== 'question') return;
+      youSay(`Toco ${sq}`);
+      if (sq === missed.to || sq === missed.from) { reveal(true); return; }
+      if (++tries >= 2) { reveal(false); return; }
+      board.annotate([], { [sq]: 'wrong' });
+      say({ title: 'No és aquesta', text: 'Mira quines peces del rival estan atacades i no tenen prou defensa.', tone: 'question', status: 'Pregunta' });
+    },
+  });
+  say({
+    title: 'Atura’t un moment!',
+    text: [`Has jugat ${sanCa(move.san)}. Abans de seguir, torna a mirar la posició d’abans: hi havia alguna cosa per capturar?`, 'Toca la peça que podies capturar.'],
+    tone: 'question', badge, status: 'Pregunta',
+    options: [{ label: 'No ho sé', run: () => reveal(false) }],
+    actions: [
+      { label: 'Desfés-la', run: () => takeBackOne(null), kind: 'secondary' },
+      { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
+    ],
+  });
+  revealBoard();
+}
+
+function takeBackOne(reply: Move | null, shapes: ReturnType<typeof arrow>[] = []) {
+  token++;
+  game.undo();
+  quality.length = history().length;
+  youSay('La desfaig');
+  yourTurn({ title: 'Torna-hi', text: reply ? [`Busca una jugada que no permeti ${sanCa(reply.san)}.`, 'Abans de moure, pensa: què pot fer el rival després?'] : ['Abans de moure, repassa totes les captures que tens.'] }, shapes);
+}
+
+function takeBack() {
+  if (phase !== 'you') return;
+  token++;
+  game.undo();
+  if (game.turn() !== you) game.undo();
+  quality.length = history().length;
+  lastReview = null;
+  yourTurn({ title: 'Jugada desfeta', text: 'Torna-ho a provar.' });
+}
+
+function resign() {
+  token++;
+  phase = 'over';
+  save();
+  finish('Has abandonat. Mirem què ha passat?');
+}
+
+/* ------------------------------------------------------------ rival turn */
+
+/** Did the rival's move stop something you wanted to do? */
+function prevented(yourIdea: Threat | null, fen: string): Move | null {
+  if (!yourIdea) return null;
+  const [again] = replay(fen, [yourIdea.move.lan]);
+  if (!again) return yourIdea.move;
+  if (yourIdea.kind === 'mate' && !again.san.endsWith('#') && yourIdea.move.san.endsWith('#')) return yourIdea.move;
+  if (yourIdea.move.captured && again.captured !== yourIdea.move.captured) return yourIdea.move;
+  return null;
+}
+
+async function rivalMove() {
+  const t = ++token;
+  phase = 'rival';
+  renderAll();
+  say({ title: 'El rival pensa…', tone: 'thinking', quiet: true, status: 'Juga el rival', actions: [] });
+  const lv = level();
+  const before = game.fen();
+  const r = await engines().rival.search(before, { movetime: lv.movetime, skill: lv.skill, elo: lv.elo });
+  if (t !== token || !r.best) return;
+  const m = game.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] });
+  quality[history().length - 1] = null;
+  renderAll();
+  save();
+  if (game.isGameOver()) { finish(); return; }
+
+  // The coach reads the rival's move: its threat now, and what it prevents.
+  say({ title: 'Miro què vol el rival…', tone: 'thinking', quiet: true, status: 'Pensant' });
+  const nf = nullMove(game.fen());
+  const threat = nf ? explainThreat(nf, (await engines().coach.search(nf, { movetime: 600 })).lines[0]?.uci ?? [], you) : null;
+  if (t !== token) return;
+  const mine = nullMove(before);
+  const idea = mine ? explainThreat(mine, (await engines().coach.search(mine, { movetime: 400 })).lines[0]?.uci ?? [], you) : null;
+  if (t !== token) return;
+  const stopped = prevented(idea, game.fen());
+  const why = reasonText(reasons(m, { you }), 2);
+  // A threat that was already there before this move is not this move's idea: remind, don't quiz it.
+  const [old] = threat ? replay(before, [threat.move.lan]) : [];
+  const lingering = !!threat && !!old && old.captured === threat.move.captured && threat.move.from !== m.to;
+  const fresh = lingering ? null : threat;
+
+  asked++;
+  const quiz = settings.ask && !m.captured && (fresh || asked >= 3) ? rivalIdeaQuiz(m, you, fresh, stopped) : null;
+  const arrows = threat ? [arrow(threat.move.from, threat.move.to, 'red')] : [];
+  if (quiz) {
+    asked = 0;
+    phase = 'question';
+    say({ title: `El rival ha jugat ${sanCa(m.san)}`, text: describe(m), tone: 'neutral', status: 'Pregunta' });
+    revealBoard();
+    ask(quiz, () => {
+      if (lingering) say({ title: 'I compte!', text: [`L’amenaça d’abans continua. ${threat!.text}`, 'Com t’hi defenses?'], tone: 'warn' });
+      yourTurn(undefined, arrows, true);
+    });
+    return;
+  }
+  const text = [why || describe(m)];
+  if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
+  if (threat) text.push(lingering ? `L’amenaça d’abans continua. ${threat.text}` : threat.text, 'Com t’hi defenses?');
+  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'warn' : 'neutral' }, arrows);
+}
+
+/* ----------------------------------------------------------------- end */
+
+function finish(custom?: string) {
+  phase = 'over';
+  token++;
+  renderAll();
+  let title = 'Partida acabada';
+  let text = custom ?? '';
+  if (!custom) {
+    if (game.isCheckmate()) {
+      const youWon = game.turn() !== you;
+      title = youWon ? 'Escac i mat! Has guanyat!' : 'Escac i mat. Ha guanyat el rival.';
+      text = youWon ? 'Enhorabona! Vols repassar la partida per veure els moments clau?' : 'Repassem la partida: hi trobarem on es va decidir.';
+    } else if (game.isStalemate()) { title = 'Taules per ofegat'; text = 'El rei no té cap jugada legal i no està en escac.'; }
+    else if (game.isThreefoldRepetition()) title = 'Taules per repetició';
+    else if (game.isInsufficientMaterial()) title = 'Taules: no queda material per fer mat';
+    else if (game.isDraw()) title = 'Taules';
+  }
+  save();
+  const pgn = withHeaders();
+  say({
+    title, text, tone: 'neutral', status: 'Final',
+    actions: [
+      { label: 'Revisa aquesta partida', run: () => onReview(pgn, you), kind: 'primary' },
+      { label: 'Nova partida', run: () => openDialog(), kind: 'secondary' },
+    ],
+  });
+  toolbar();
+}
+
+function withHeaders() {
+  const g = new Chess();
+  g.loadPgn(game.pgn());
+  g.setHeader('White', you === 'w' ? 'Tu' : `Stockfish ${level().name}`);
+  g.setHeader('Black', you === 'b' ? 'Tu' : `Stockfish ${level().name}`);
+  return g.pgn();
+}
+
+export const currentGame = () => ({ pgn: withHeaders(), you, moves: history().length });

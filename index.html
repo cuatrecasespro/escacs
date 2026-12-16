@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ca">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1f4a3a">
+    <meta name="description" content="Juga partides contra Stockfish amb un entrenador que et fa pensar, en català i amb veu.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon-192.png">
+    <title>Escac i Veu</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1f4a3a"/><path fill="#f7f1e6" d="M12 31h17l-.5-2.4-1.9-1.2v-6.6l-1.1-3.9-2.6-2.7-4.3-.9-2.3-2.6-.5 4L11.5 19l-1 3.4 1.9 1.8 4.5-1.9 2.2-.9-1 3.2-4.3 3.4-2.7.4z"/><circle cx="16.3" cy="20.3" r="1" fill="#1f4a3a"/></svg>
+        <span>Escac <em>i</em> Veu</span>
+      </div>
+      <nav class="modes" aria-label="Mode">
+        <button type="button" data-mode="play" aria-pressed="true">Juga</button>
+        <button type="button" data-mode="review" aria-pressed="false">Revisa una partida</button>
+      </nav>
+      <label class="switch" title="L’entrenador llegeix en veu alta cada missatge">
+        <input type="checkbox" id="auto-voice">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span>Veu</span>
+      </label>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Tauler">
+        <div class="player top" id="player-top"></div>
+        <div class="board-row">
+          <div class="evalbar" id="evalbar" role="img" aria-label="Qui va millor"><div class="evalbar-fill"></div></div>
+          <div class="board-frame"><div id="board" class="board"></div></div>
+        </div>
+        <div class="player bottom" id="player-bottom"></div>
+        <form id="move-form" class="move-form" autocomplete="off">
+          <label for="move-input">Escriu la jugada o la casella</label>
+          <div class="move-input-row">
+            <input id="move-input" inputmode="text" spellcheck="false" placeholder="Per exemple: Cf3, e4, 0-0">
+            <button type="submit" class="btn secondary">D’acord</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="side">
+        <section class="coach" id="coach" aria-labelledby="coach-title">
+          <div class="coach-head">
+            <div class="avatar" aria-hidden="true">
+              <svg viewBox="0 0 40 40"><path fill="currentColor" d="M12 31h17l-.5-2.4-1.9-1.2v-6.6l-1.1-3.9-2.6-2.7-4.3-.9-2.3-2.6-.5 4L11.5 19l-1 3.4 1.9 1.8 4.5-1.9 2.2-.9-1 3.2-4.3 3.4-2.7.4z"/></svg>
+            </div>
+            <div class="coach-who">
+              <p class="coach-name">L’entrenador</p>
+              <p class="coach-status" id="coach-status" aria-live="polite"></p>
+            </div>
+            <button type="button" class="listen" id="listen" aria-label="Escolta el missatge">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <span>Escolta</span>
+            </button>
+          </div>
+          <div id="chat" class="chat" role="log" aria-live="polite" aria-label="Conversa amb l’entrenador"></div>
+          <div id="coach-extra"></div>
+          <div id="coach-options" class="options" role="group" aria-label="Tria una resposta"></div>
+          <div id="coach-actions" class="actions"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="moves-title">
+          <div class="panel-head">
+            <h3 id="moves-title">Jugades</h3>
+            <div class="toolbar" id="toolbar"></div>
+          </div>
+          <div id="chart"></div>
+          <ol id="moves" class="moves"></ol>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="new-game" aria-labelledby="new-game-title">
+      <form method="dialog" class="dialog">
+        <h2 id="new-game-title">Nova partida</h2>
+        <fieldset>
+          <legend>Jugues amb</legend>
+          <div class="choices three">
+            <label><input type="radio" name="color" value="w" checked><span>Blanques</span></label>
+            <label><input type="radio" name="color" value="b"><span>Negres</span></label>
+            <label><input type="radio" name="color" value="r"><span>A l’atzar</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Força del rival</legend>
+          <div class="choices levels" id="level-choices"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Com t’entreno</legend>
+          <label class="check"><input type="checkbox" name="stop" checked><span><strong>Atura’m quan m’equivoqui</strong><br>Abans que el rival respongui, et pregunto si veus el problema.</span></label>
+          <label class="check"><input type="checkbox" name="ask" checked><span><strong>Fes-me preguntes durant la partida</strong><br>Què vol el rival, si hi ha res en perill… Tries la resposta o la mostres al tauler.</span></label>
+        </fieldset>
+        <div class="dialog-actions">
+          <button value="cancel" class="btn quiet" formnovalidate>Cancel·la</button>
+          <button value="ok" class="btn primary">Comença</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/app.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,64 @@
+import { Chess } from 'chess.js';
+import { describe, it, expect } from 'vitest';
+import { classify, judgeMove, cpOf, evalPhrase, explainBest, explainRefutation, explainThreat, winPercent } from '../src/analysis';
+
+describe('valoració', () => {
+  it('converteix mats en valors extrems ordenats', () => {
+    expect(cpOf({ mate: 1 })).toBeGreaterThan(cpOf({ mate: 3 }));
+    expect(cpOf({ mate: -1 })).toBeLessThan(cpOf({ mate: -3 }));
+    expect(cpOf({ cp: 30 })).toBe(30);
+  });
+  it('classifica segons la pèrdua d’expectativa', () => {
+    expect(winPercent(0)).toBeCloseTo(50);
+    expect(classify(30, 30, true)).toBe('best');
+    expect(classify(30, 20, false)).toBe('excellent');
+    expect(classify(50, -20, false)).toBe('inaccuracy');
+    expect(classify(50, -250, false)).toBe('blunder');
+    // Guanyant de molt, perdre una mica no és un error greu.
+    expect(classify(1500, 900, false)).not.toBe('blunder');
+  });
+  it('no elogia mai una jugada que regala material, encara que la posició ja estigui perduda', () => {
+    const fen = '3qk3/8/8/8/8/8/8/R5K1 w - - 0 1';
+    const best = { multipv: 1, depth: 18, score: { cp: -900 }, uci: ['g1f2', 'e8e7'] };
+    const played = { multipv: 1, depth: 18, score: { cp: -960 }, uci: ['a1d1', 'd8d1', 'g1f2', 'd1d2'] };
+    expect(classify(-900, -960, false)).toBe('excellent');
+    expect(judgeMove(fen, best, played, 'a1d1')).toBe('blunder');
+  });
+  it('explica la valoració en paraules i des del teu punt de vista', () => {
+    expect(evalPhrase({ cp: 10 }, true)).toBe('La posició està igualada.');
+    expect(evalPhrase({ cp: 200 }, true, 'w')).toBe('Tu vas clarament millor.');
+    expect(evalPhrase({ cp: 200 }, false, 'w')).toBe('El rival va clarament millor.');
+    expect(evalPhrase({ mate: 2 }, true, 'w')).toBe('Tens mat en 2.');
+  });
+});
+
+describe('explicacions basades en variants', () => {
+  it('explica que una jugada permet mat', () => {
+    // 1.f3 e5 2.g4?? — Black to move, Qh4#.
+    const fen = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2';
+    expect(explainRefutation(fen, ['d8h4'], 'w')).toMatch(/mat/);
+  });
+  it('explica una pèrdua de material', () => {
+    // Qxf7+?? Kxf7: White gives the queen for a pawn.
+    const fen = 'r1bqkbnr/pppp1Qpp/2n5/4p3/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 0 3';
+    expect(explainRefutation(fen, ['e8f7', 'g1f3'], 'w')).toMatch(/perds material \(dama\)/);
+  });
+  it('compta el material on la variant s’assenta, no a mig intercanvi', () => {
+    const g = new Chess();
+    for (const m of ['d4', 'Nf6', 'c4', 'c6', 'Nc3', 'd5', 'Nf3', 'g6', 'Bf4', 'dxc4', 'e3', 'b5', 'Bd3']) g.move(m);
+    expect(explainRefutation(g.fen(), ['c4d3', 'h2h4', 'f8g7', 'f4b8', 'h8b8'], 'w')).toMatch(/perds material \(alfil\)/);
+  });
+  it('proposa una jugada i en diu el motiu', () => {
+    const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+    expect(explainBest(fen, ['h5f7'], 'w')).toMatch(/^Dxf7#: /);
+  });
+  it('detecta l’amenaça del rival amb la posició en què torna a jugar', () => {
+    // After 3.Qh5 with Black to move, null-move view: White threatens Qxf7#.
+    const nullFen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 3 4';
+    const threat = explainThreat(nullFen, ['h5f7'], 'b');
+    expect(threat?.text).toMatch(/^El rival amenaça mat amb Dxf7#/);
+    expect(threat?.kind).toBe('mate');
+    expect(threat?.move.to).toBe('f7');
+    expect(explainThreat(nullFen, ['a2a3'])).toBeNull();
+  });
+});
