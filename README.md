@@ -1,4 +1,4 @@
-# Escac i Veu
+# Escacs
 
 PWA en català per **jugar partides senceres contra Stockfish amb un entrenador al costat** i per **revisar pas a pas una partida en PGN**. Funciona al dispositiu, sense comptes, sense IA generativa i sense connexió un cop carregada.
 
