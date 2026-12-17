@@ -157,7 +157,18 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
   const atOnce = seen(el);
   // Never wait forever: if the learner doesn't scroll, the rival moves anyway after a while.
   const latest = posted + Math.max(hold, reading) + 10_000;
-  while (live() && !seen(el) && performance.now() < latest) await tick();
+  // The line is below, out of sight: a floating button says so and takes them there.
+  const nudge = $('new-msgs');
+  while (live() && !seen(el) && performance.now() < latest) {
+    if (nudge.hidden || !nudge.dataset.end) {
+      nudge.textContent = '↓ El rival està pensant';
+      nudge.dataset.end = '1';
+      nudge.classList.add('waiting');
+      nudge.hidden = false;
+    }
+    await tick();
+  }
+  if (nudge.dataset.end) { delete nudge.dataset.end; nudge.classList.remove('waiting'); nudge.textContent = '↓ Missatges nous'; nudge.hidden = true; }
   const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
   while (live() && el.isConnected && performance.now() < until) await tick();
 }
@@ -244,7 +255,12 @@ export function initChat() {
   // Reading by hand: stop following until they come back to the end.
   const manual = () => { unread = null; if (!atEnd()) following = false; };
   for (const ev of ['wheel', 'touchmove']) chat.addEventListener(ev, () => requestAnimationFrame(manual), { passive: true });
-  $('new-msgs').addEventListener('click', () => showNew());
+  $('new-msgs').addEventListener('click', () => {
+    if (!$('new-msgs').dataset.end) { showNew(); return; }
+    const v = viewport();
+    const d = endOf() - v.bottom + 12;
+    if (d > 0) v.by(d, true);
+  });
   // On a phone the conversation gets the rest of the screen under the board.
   const fit = () => {
     const phone = matchMedia('(max-width: 920px)').matches;

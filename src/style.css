@@ -202,6 +202,9 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
   padding: 10px 18px; border-radius: 999px; border: 0; background: var(--green); color: #fff; font-weight: 700;
   box-shadow: 0 6px 20px rgb(0 0 0 / .25);
 }
+.new-msgs.waiting { white-space: nowrap; background: #2a5c9e; animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translate(-50%, 4px); } }
+@media (prefers-reduced-motion: reduce) { .new-msgs.waiting { animation: none; } }
 .options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .options:empty { display: none; }
 .btn.chip {
