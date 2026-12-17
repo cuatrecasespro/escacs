@@ -9,6 +9,7 @@ import {
 import { PIECE, describe, fromSq, hanging, lineSan, nullMove, other, replay, sanCa } from './chessca';
 import { engines, toUci, type SearchResult } from './engine';
 import { KIND_NAME, endgameGuide, endgameKind, isEndgame, type EndgameKind } from './endgames';
+import { newId, saveGame } from './library';
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
@@ -51,21 +52,27 @@ let lastDangerPly = -9;
 let lastReview: { fen: string; best: Line; q: Quality } | null = null;
 let onReview: (pgn: string, you: Color) => void = () => {};
 let openDialog: () => void = () => {};
+let onLibrary: () => void = () => {};
 
 const level = () => LEVELS[settings.level] ?? LEVELS[1]!;
 const history = () => game.history({ verbose: true });
 const live = (t: number) => () => t === token;
 
-export function initPlay(hooks: { review: (pgn: string, you: Color) => void; newGame: () => void }) {
+export function initPlay(hooks: { review: (pgn: string, you: Color) => void; newGame: () => void; library: () => void }) {
   onReview = hooks.review;
   openDialog = hooks.newGame;
+  onLibrary = hooks.library;
 }
 
 /* ---------------------------------------------------------------- state */
 
 function save() {
-  localStorage.setItem('escac.game', JSON.stringify({ pgn: game.pgn(), you, quality, settings, over: phase === 'over' }));
+  localStorage.setItem('escac.game', JSON.stringify({ pgn: game.pgn(), you, quality, settings, over: phase === 'over', id: gameId }));
+  // Every game also goes to the library on this device (updated move by move).
+  if (history().length) saveGame({ id: gameId, pgn: withHeaders(), you, source: 'played' });
 }
+let gameId = newId();
+let resigned = false;
 
 export function resumePlay(): boolean {
   const raw = localStorage.getItem('escac.game');
@@ -76,6 +83,7 @@ export function resumePlay(): boolean {
     const g = new Chess();
     g.loadPgn(s.pgn);
     game = g; you = s.you; quality = s.quality ?? []; settings = clampLevel({ ...defaults, ...s.settings });
+    gameId = s.id ?? newId(); resigned = false;
     board.orientation = you;
     clearChat();
     renderAll();
@@ -103,6 +111,8 @@ export function startGame(s: Settings, fen?: string) {
   game = new Chess(fen);
   you = s.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
   quality = [];
+  gameId = newId();
+  resigned = false;
   lastReview = null;
   asked = 0;
   lastDangerPly = -9;
@@ -644,6 +654,7 @@ function takeBack() {
 function resign() {
   token++;
   phase = 'over';
+  resigned = true;
   save();
   finish('Has abandonat. Mirem què ha passat?');
 }
@@ -741,6 +752,7 @@ function finish(custom?: string) {
     actions: [
       { label: 'Revisa aquesta partida', run: () => onReview(pgn, you), kind: 'primary' },
       { label: 'Nova partida', run: () => openDialog(), kind: 'secondary' },
+      { label: '📚 Les meves partides', run: () => onLibrary(), kind: 'secondary' },
     ],
   });
   toolbar();
@@ -749,8 +761,13 @@ function finish(custom?: string) {
 function withHeaders() {
   const g = new Chess();
   g.loadPgn(game.pgn());
+  g.setHeader('Event', 'Partida contra Stockfish (Escacs)');
+  g.setHeader('Date', new Date().toISOString().slice(0, 10).replace(/-/g, '.'));
   g.setHeader('White', you === 'w' ? 'Tu' : `Stockfish ${level().name}`);
   g.setHeader('Black', you === 'b' ? 'Tu' : `Stockfish ${level().name}`);
+  const result = resigned ? (you === 'w' ? '0-1' : '1-0')
+    : game.isCheckmate() ? (game.turn() === 'w' ? '0-1' : '1-0') : game.isDraw() ? '1/2-1/2' : '*';
+  g.setHeader('Result', result);
   return g.pgn();
 }
 

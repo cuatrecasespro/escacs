@@ -108,7 +108,7 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
   // La barra superior és petita i el menú porta als modes.
   expect((await page.locator('.topbar').boundingBox())!.height).toBeLessThan(60);
   await page.locator('#menu-btn').click();
-  await page.getByRole('button', { name: '↺ Revisa una partida (PGN)' }).click();
+  await page.getByRole('button', { name: '↺ Revisa una partida d’un altre lloc (PGN)' }).click();
   await expect(page.locator('#mode-name')).toHaveText('Revisa');
 });
 
@@ -143,8 +143,11 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await expect(page.locator('#coach-actions.turn .msg-title')).toHaveText('Mou una peça');
   await expect(page.locator('#coach-actions.turn .tag')).toHaveText('Et toca a tu');
   await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què vol el rival?']);
+  // Els colors s'expliquen en una finestra pròpia, no dins el menú.
   await page.locator('#menu-btn').click();
-  await expect(page.locator('.legend')).toContainText('L’entrenador et demana alguna cosa');
+  await expect(page.locator('#menu .legend')).toHaveCount(0);
+  await page.getByRole('button', { name: '🎨 Què vol dir cada color?' }).click();
+  await expect(page.locator('#legend-dialog .legend')).toContainText('L’entrenador et demana alguna cosa');
 });
 
 test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Entès»', async ({ page }) => {
@@ -252,6 +255,29 @@ test('final: el coach l’anuncia i ofereix la guia, que és opcional', async ({
   await page.getByRole('button', { name: '📘 Com es juga aquest final?' }).click();
   await expect(title(page)).toHaveText('📘 Guia: final de torres');
   await expect(page.locator('#chat > .msg.from-coach').last()).toContainText('ja és darrere del peó passat d’a5');
+});
+
+test('biblioteca: la partida es guarda sola, es pot repassar, descarregar i esborrar', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
+  await waitYourTurn(page);
+  await type(page, 'Cf3');
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 30_000 });
+  await page.locator('#menu-btn').click();
+  await page.getByRole('button', { name: '📚 Les meves partides' }).click();
+  const item = page.locator('#library-list .game');
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText('Amb blanques contra Stockfish Club');
+  await expect(item).toContainText('Sense acabar');
+  const [dl] = await Promise.all([page.waitForEvent('download'), item.getByRole('button', { name: 'Descarrega el fitxer PGN' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^escacs-\d{4}-\d{2}-\d{2}-tu-vs-stockfish-club\.pgn$/);
+  await item.locator('.game-open').click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'review');
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Les meves partides' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#library-list .game').getByRole('button', { name: 'Esborra la partida' }).click();
+  await expect(page.locator('#library-list .game')).toHaveCount(0);
+  await expect(page.locator('.library-empty')).toBeVisible();
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {

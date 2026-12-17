@@ -5,7 +5,8 @@ import './style.css';
 import type { Color } from 'chess.js';
 import { parseMove } from './chessca';
 import { LEVELS, currentGame, enterPlay, leavePlay, initPlay, loadSettings, playTyped, resumePlay, startGame, type Settings } from './play';
-import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped } from './review';
+import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
+import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
 import { board, initChat, listen, mountBoard, say, voice } from './ui';
 import { stop as stopVoice } from './audio';
 
@@ -70,7 +71,76 @@ function syncTabs() {
 initPlay({
   newGame: openNewGame,
   review: (pgn: string, you: Color) => { setMode('review'); void load(pgn, you); },
+  library: () => openLibrary(),
 });
+
+/* -------------------------------------------------------------- library */
+
+const library = $<HTMLDialogElement>('library');
+function openLibrary() {
+  renderLibrary();
+  if (!library.open) library.showModal();
+}
+window.addEventListener('open-library', openLibrary);
+library.addEventListener('click', (e) => { if (e.target === library) library.close(); });
+
+const MONTHS = ['gen.', 'febr.', 'març', 'abr.', 'maig', 'juny', 'jul.', 'ag.', 'set.', 'oct.', 'nov.', 'des.'];
+const when = (iso: string) => { const t = new Date(iso); return `${t.getDate()} ${MONTHS[t.getMonth()]} ${t.getFullYear()} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+function renderLibrary() {
+  const games = listGames();
+  const list = $('library-list');
+  ($('lib-export') as HTMLButtonElement).disabled = !games.length;
+  if (!games.length) {
+    list.innerHTML = '<li class="library-empty">Encara no hi ha cap partida. Quan juguis, es guardaran aquí soles.</li>';
+    return;
+  }
+  list.replaceChildren(...games.map((g) => {
+    const li = document.createElement('li');
+    li.className = 'game';
+    const o = outcome(g);
+    const rival = g.you === 'w' ? g.black : g.white;
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'game-open';
+    head.setAttribute('aria-label', `Repassa la partida contra ${rival}`);
+    head.innerHTML = `<span class="game-top"><span class="result ${o.tone}"></span><small class="when"></small></span><strong></strong><small class="meta"></small>`;
+    head.querySelector('.result')!.textContent = o.text;
+    head.querySelector('.when')!.textContent = when(g.date);
+    head.querySelector('strong')!.textContent = g.source === 'imported' ? `${g.white} – ${g.black}` : `Amb ${g.you === 'w' ? 'blanques' : 'negres'} contra ${rival}`;
+    head.querySelector('.meta')!.textContent = `${Math.ceil(g.moves / 2)} jugades${g.source === 'imported' ? ' · importada' : ''}`;
+    head.addEventListener('click', () => { library.close(); setMode('review'); void load(g.pgn, g.you); });
+    const tools = document.createElement('div');
+    tools.className = 'game-tools';
+    const dl = document.createElement('button');
+    dl.type = 'button'; dl.className = 'btn tool'; dl.textContent = '⬇ .pgn'; dl.setAttribute('aria-label', 'Descarrega el fitxer PGN');
+    dl.addEventListener('click', () => download(fileName(g), g.pgn));
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn tool'; del.textContent = '🗑'; del.setAttribute('aria-label', 'Esborra la partida');
+    del.addEventListener('click', () => { if (confirm('Vols esborrar aquesta partida del dispositiu?')) { deleteGame(g.id); renderLibrary(); } });
+    const go = document.createElement('button');
+    go.type = 'button'; go.className = 'btn primary'; go.textContent = 'Repassa ›';
+    go.addEventListener('click', () => head.click());
+    tools.append(del, dl, go);
+    li.append(head, tools);
+    return li;
+  }));
+}
+$('lib-export').addEventListener('click', () => {
+  const games = listGames();
+  if (games.length) download(`escacs-partides-${new Date().toISOString().slice(0, 10)}.pgn`, games.map((g) => g.pgn.trim()).join('\n\n') + '\n');
+});
+$('lib-import').addEventListener('click', () => $<HTMLInputElement>('lib-file').click());
+$<HTMLInputElement>('lib-file').addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  let added = 0;
+  for (const f of input.files ?? []) for (const pgn of splitPgn(await f.text())) {
+    if (saveGame({ id: newId(), pgn, you: /\[Black "Tu"\]/.test(pgn) ? 'b' : 'w', source: 'imported' })) added++;
+  }
+  input.value = '';
+  renderLibrary();
+  if (!added) alert('No he trobat cap partida que pugui llegir en aquest fitxer.');
+});
+$('lib-paste').addEventListener('click', () => { library.close(); setMode('review'); showLoader(); });
 
 /* ------------------------------------------------------- voice & input */
 
@@ -78,6 +148,12 @@ initPlay({
 const menu = $<HTMLDialogElement>('menu');
 $('menu-btn').addEventListener('click', () => menu.showModal());
 menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
+for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-open]')) b.addEventListener('click', () => {
+  menu.close();
+  if (b.dataset.open === 'library') openLibrary();
+  else $<HTMLDialogElement>(b.dataset.open!).showModal();
+});
+$('legend-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) ($('legend-dialog') as HTMLDialogElement).close(); });
 for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-go]')) b.addEventListener('click', () => {
   menu.close();
   const go = b.dataset.go;

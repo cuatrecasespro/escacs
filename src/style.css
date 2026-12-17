@@ -400,3 +400,30 @@ legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
   .coach { padding: 8px 8px 10px; }
   .msg { max-width: 96%; }
 }
+/* ------------------------------------------------------------ library */
+.library { gap: 12px; max-height: min(86vh, 760px); grid-template-rows: auto auto auto 1fr; }
+.library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.small { font-size: .9rem; }
+.muted { color: var(--muted); }
+.library-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.library-tools .btn { font-size: .9rem; padding: 8px 12px; min-height: 40px; }
+.library-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow: auto; min-height: 0; }
+.library-empty { color: var(--muted); padding: 18px 4px; }
+.game { display: grid; border: 1px solid var(--line); border-radius: 14px; background: var(--card-2); overflow: hidden; }
+.game-open {
+  display: grid; gap: 3px; padding: 10px 12px 4px; border: 0; background: none; color: var(--ink);
+  text-align: left; cursor: pointer; font: inherit;
+}
+.game-open:hover { background: var(--tool); }
+.game-top { display: flex; align-items: center; gap: 8px; }
+.game-open strong { font-size: 1rem; }
+.game-open small { color: var(--muted); font-size: .82rem; }
+.result { font-size: .74rem; font-weight: 800; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.result.win { background: var(--bubble-good); color: var(--tag-good); }
+.result.loss { background: var(--bubble-warn); color: var(--q-mistake); }
+.result.draw { background: var(--bubble-q); color: var(--tag-q); }
+.result.open { background: var(--tool); color: var(--muted); }
+.game-tools { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 4px 10px 10px; }
+.game-tools .btn { min-height: 34px; padding: 4px 10px; font-size: .82rem; }
+.game-tools .btn:first-child { margin-right: auto; }
+#legend-dialog .legend { font-size: .98rem; }

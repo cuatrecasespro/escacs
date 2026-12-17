@@ -73,17 +73,11 @@
       <form method="dialog" class="menu-body">
         <p class="menu-title">Què vols fer?</p>
         <button type="button" class="menu-item" data-go="play">♞ Juga contra Stockfish</button>
-        <button type="button" class="menu-item" data-go="review">↺ Revisa una partida (PGN)</button>
         <button type="button" class="menu-item" data-go="new">＋ Nova partida</button>
-        <p class="menu-title">Colors de la conversa</p>
-        <ul class="legend">
-          <li><i class="sw question"></i><span><strong>Blau · L’entrenador et demana alguna cosa.</strong> Una pregunta, o que moguis (amb ajuda si la vols). Respon triant una opció, tocant el tauler o movent.</span></li>
-          <li><i class="sw good"></i><span><strong>Verd · Molt bé.</strong> Has encertat, o una proposta i un pla que et van bé.</span></li>
-          <li><i class="sw warn"></i><span><strong>Taronja · Compte.</strong> Una imprecisió, un error o una amenaça del rival.</span></li>
-          <li><i class="sw neutral"></i><span><strong>Neutre · Comentari.</strong> Què ha jugat el rival i explicacions.</span></li>
-          <li><i class="sw example"></i><span><strong>Tauler en colors pastel · Exemple.</strong> L’entrenador t’ensenya alguna cosa: no és la partida. Prem «Entès» per tornar-hi.</span></li>
-          <li><i class="sw you"></i><span><strong>Verd fosc, a la dreta · Tu.</strong> Les teves jugades i respostes.</span></li>
-        </ul>
+        <button type="button" class="menu-item" data-open="library">📚 Les meves partides</button>
+        <button type="button" class="menu-item" data-go="review">↺ Revisa una partida d’un altre lloc (PGN)</button>
+        <p class="menu-title">Ajuda</p>
+        <button type="button" class="menu-item" data-open="legend-dialog">🎨 Què vol dir cada color?</button>
         <p class="menu-title">Aspecte</p>
         <div class="choices three" role="radiogroup" aria-label="Tema">
           <label><input type="radio" name="theme" value="auto"><span>Automàtic</span></label>
@@ -94,6 +88,38 @@
         <label class="check"><input type="checkbox" id="typing"><span><strong>Escriure les jugades amb el teclat</strong><br>Mostra un camp sota el tauler per escriure Cf3, e4, 0-0…</span></label>
         <label class="check"><input type="checkbox" id="auto-voice"><span><strong>Llegir els missatges en veu alta</strong><br>Experimental: la veu del dispositiu llegeix cada missatge de l’entrenador.</span></label>
         <button value="close" class="btn secondary">Tanca</button>
+      </form>
+    </dialog>
+
+    <dialog id="legend-dialog" aria-labelledby="legend-title">
+      <form method="dialog" class="dialog">
+        <h2 id="legend-title">Colors de la conversa</h2>
+          <ul class="legend">
+            <li><i class="sw question"></i><span><strong>Blau · L’entrenador et demana alguna cosa.</strong> Una pregunta, o que moguis (amb ajuda si la vols). Respon triant una opció, tocant el tauler o movent.</span></li>
+            <li><i class="sw good"></i><span><strong>Verd · Molt bé.</strong> Has encertat, o una proposta i un pla que et van bé.</span></li>
+            <li><i class="sw warn"></i><span><strong>Taronja · Compte.</strong> Una imprecisió, un error o una amenaça del rival.</span></li>
+            <li><i class="sw neutral"></i><span><strong>Neutre · Comentari.</strong> Què ha jugat el rival i explicacions.</span></li>
+            <li><i class="sw example"></i><span><strong>Tauler en colors pastel · Exemple.</strong> L’entrenador t’ensenya alguna cosa: no és la partida. Prem «Entès» per tornar-hi.</span></li>
+            <li><i class="sw you"></i><span><strong>Verd fosc, a la dreta · Tu.</strong> Les teves jugades i respostes.</span></li>
+          </ul>
+        <div class="dialog-actions"><button value="close" class="btn primary">Entesos</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="library" aria-labelledby="library-title">
+      <form method="dialog" class="dialog library">
+        <div class="library-head">
+          <h2 id="library-title">Les meves partides</h2>
+          <button value="close" class="btn tool" aria-label="Tanca">✕</button>
+        </div>
+        <p class="muted small">Es guarden en aquest dispositiu: totes les que jugues aquí i les que revises. Toca’n una per repassar-la amb l’entrenador.</p>
+        <div class="library-tools">
+          <button type="button" class="btn secondary" id="lib-import">📂 Afegeix .pgn</button>
+          <button type="button" class="btn secondary" id="lib-paste">📋 Enganxa PGN</button>
+          <button type="button" class="btn secondary" id="lib-export">⬇ Totes (.pgn)</button>
+          <input type="file" id="lib-file" accept=".pgn,text/plain,application/x-chess-pgn" multiple hidden>
+        </div>
+        <ul class="library-list" id="library-list"></ul>
       </form>
     </dialog>
 

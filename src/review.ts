@@ -8,6 +8,7 @@ import { PIECE, dangerText, describe, fromSq, hanging, replay, sanCa } from './c
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { engines, toUci } from './engine';
+import { newId, saveGame } from './library';
 import { arrow, board, button, clearChat, renderChart, renderMoves, revealBoard, say, setEval, setPlayers, setToolbar, youSay, type Action } from './ui';
 
 interface Loaded {
@@ -39,6 +40,7 @@ export function enterReview() {
 }
 
 export function leaveReview() { token++; }
+const openLibrary = () => window.dispatchEvent(new Event('open-library'));
 
 /* --------------------------------------------------------------- loading */
 
@@ -93,12 +95,15 @@ export function showLoader(message?: string) {
     text: [message ?? 'Enganxa el PGN d’una partida que hagis jugat, o obre’n el fitxer.', 'Analitzaré cada jugada amb Stockfish i m’aturaré als moments clau per fer-te pensar.'],
     tone: message ? 'warn' : 'neutral',
     extra: form,
-    actions: [{ label: 'Analitza la partida', run: () => void load(draft.pgn, draft.you), kind: 'primary', id: 'analyse' }],
+    actions: [
+      { label: 'Analitza la partida', run: () => void load(draft.pgn, draft.you, true), kind: 'primary', id: 'analyse' },
+      { label: '📚 Les meves partides', run: openLibrary, kind: 'secondary' },
+    ],
     quiet: !!message,
   });
 }
 
-export async function load(pgn: string, you: Color) {
+export async function load(pgn: string, you: Color, keep = false) {
   draft = { pgn, you };
   const g = new Chess();
   try { g.loadPgn(pgn.trim()); } catch {
@@ -107,6 +112,8 @@ export async function load(pgn: string, you: Color) {
   }
   const moves = g.history({ verbose: true });
   if (!moves.length) { showLoader('Aquesta partida no té cap jugada.'); return; }
+  // A PGN brought from elsewhere also goes to the library.
+  if (keep) saveGame({ id: newId(), pgn: pgn.trim(), you, source: 'imported' });
   const headers = g.getHeaders();
   const fens = [moves[0]!.before, ...moves.map((m) => m.after)];
   const t = ++token;
@@ -203,7 +210,7 @@ function draw(shapes: ReturnType<typeof arrow>[] = [], marks = {}, movable = fal
     { label: 'Final', icon: '⏭', run: () => goTo(d.moves.length), disabled: index >= d.moves.length },
     { label: 'Següent moment clau', icon: '★ Clau', run: () => nextKey !== undefined && goTo(nextKey), disabled: nextKey === undefined },
     { label: 'Gira el tauler', icon: '⇅', run: () => board.flip() },
-    { label: 'Carrega una altra partida', icon: '📂', run: () => showLoader() },
+    { label: 'Les meves partides', icon: '📚 Partides', run: openLibrary },
   ]);
 }
 
