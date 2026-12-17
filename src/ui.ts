@@ -166,21 +166,39 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
 }
 
 /*
- * Floating «↓» button: shown whenever part of the conversation is below what the
- * learner sees. Tapping it moves down about one screen (keeping a few lines of
- * context), never straight to the end, so a mistaken tap doesn't lose their place.
+ * One floating «↓» (no text). It shows whenever part of the conversation is below
+ * what the learner sees: bouncing if something down there is still unread (new
+ * text or «El rival està pensant»), still if it is only text they already read
+ * and scrolled back from. A tap moves down about one screen, never straight to
+ * the end, so a mistaken tap doesn't lose their place.
  */
 let rivalThinking: HTMLElement | null = null;
+/** Everything that can be read in the chat: messages and, when not empty, the reply zone. */
+function readables(): HTMLElement[] {
+  const chat = $('chat');
+  const items = [...chat.querySelectorAll<HTMLElement>(':scope > .msg')];
+  const reply = $('coach-reply');
+  if (reply.getBoundingClientRect().height > 0) items.push(reply);
+  return items;
+}
 function updateNudge() {
   const b = $('new-msgs');
-  const below = endOf() > viewport().bottom + 8;
+  const v = viewport();
+  let unreadBelow = false;
+  for (const el of readables()) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0) continue;
+    // Read once its end has been on screen (or most of the screen, for very long items).
+    if (!el.dataset.read && r.top < v.bottom && (r.bottom <= v.bottom + 4 || v.bottom - r.top > (v.bottom - v.top) * 0.8)) el.dataset.read = '1';
+    if (!el.dataset.read && r.bottom > v.bottom + 4) unreadBelow = true;
+  }
+  if (rivalThinking && !seen(rivalThinking)) unreadBelow = true;
+  const below = endOf() > v.bottom + 8;
   b.hidden = !below;
-  const waiting = below && !!rivalThinking && !seen(rivalThinking);
-  b.classList.toggle('waiting', waiting);
-  const label = waiting ? '↓ El rival està pensant' : '↓';
-  if (b.textContent !== label) b.textContent = label;
-  b.setAttribute('aria-label', waiting ? 'El rival està pensant: baixa per veure-ho' : 'Continua llegint: baixa una pantalla');
+  b.classList.toggle('bounce', below && unreadBelow);
+  b.setAttribute('aria-label', unreadBelow ? 'Hi ha missatges nous a sota: baixa' : 'Baixa una pantalla');
 }
+
 function pageDown() {
   const v = viewport();
   const step = Math.max(80, (v.bottom - v.top) * 0.75);
@@ -293,6 +311,7 @@ function replyChanged() {
 
 export function setOptions(options: Choice[]) {
   const host = $('coach-options');
+  if (options.length) delete $('coach-reply').dataset.read;
   if (options.length) replyChanged();
   host.replaceChildren(...options.map((o) => {
     const b = button(o.label, () => {
@@ -329,6 +348,7 @@ export function setActions(actions: Action[], label?: string, variant?: 'turn', 
     if (sub) { const p = document.createElement('p'); p.className = 'turn-sub'; p.textContent = sub; bubble.append(p); }
     bubble.append(help);
     host.replaceChildren(bubble);
+    delete $('coach-reply').dataset.read;
     replyChanged();
     return;
   }
