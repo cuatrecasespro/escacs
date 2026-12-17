@@ -3,14 +3,15 @@
 // (answered with options or on the board) and explains plans.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import {
-  QUALITY, classify, cpOf, winPercent, evalPhrase, explainDanger, explainGood, type Alternatives, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  QUALITY, classify, cpOf, winPercent, materialSwing, evalPhrase, explainDanger, explainGood, type Alternatives, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
   type Line, type Quality, type Threat,
 } from './analysis';
-import { PIECE, describe, fromSq, hanging, nullMove, other, replay, sanCa } from './chessca';
+import { PIECE, describe, fromSq, hanging, lineSan, nullMove, other, replay, sanCa } from './chessca';
 import { engines, toUci, type SearchResult } from './engine';
+import { KIND_NAME, endgameGuide, endgameKind, isEndgame, type EndgameKind } from './endgames';
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
-import { dangerQuiz, rivalIdeaQuiz, type Quiz } from './questions';
+import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
   arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice,
@@ -106,6 +107,7 @@ export function startGame(s: Settings, fen?: string) {
   asked = 0;
   lastDangerPly = -9;
   askedAbout = new Set();
+  lastEndgame = null;
   board.orientation = you;
   clearChat();
   renderAll();
@@ -138,7 +140,26 @@ const turnActions = (): Action[] => [
   { label: '💡 Una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
   { label: '🧭 Quin pla tinc?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
   { label: '👀 Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
+  ...(isEndgame(game.fen()) ? [{ label: '📘 Com es juga aquest final?', run: showGuide, kind: 'help' as const, id: 'endgame-guide' }] : []),
 ];
+
+/** The endgame guide for the pieces left on the board. */
+function showGuide() {
+  youSay('Com es juga aquest final?');
+  const g = endgameGuide(game.fen(), you);
+  if (g) say({ title: g.title, text: g.text, tone: 'neutral' });
+  turnBox();
+}
+let lastEndgame: EndgameKind | null = null;
+/** The first time a kind of ending appears, the coach says so and offers the guide (optional). */
+function announceEndgame() {
+  const fen = game.fen();
+  if (!isEndgame(fen)) { lastEndgame = null; return; }
+  const kind = endgameKind(fen);
+  if (kind === lastEndgame) return;
+  lastEndgame = kind;
+  say({ title: `Som en un ${KIND_NAME[kind]}`, text: 'Els finals tenen idees pròpies. Si vols, toca «📘 Com es juga aquest final?» i t’explico les claus d’aquest.', tone: 'neutral' });
+}
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
 // The buttons are short; the chat echoes them as natural phrases («Dona’m una pista»…).
 function turnBox() { if (phase === 'you') setActions(turnActions(), 'Mou una peça', 'turn', 'Si t’encalles, et puc ajudar:'); }
@@ -157,6 +178,7 @@ function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutr
   analyseCurrent();
   renderAll(shapes, true);
   if (msg) say({ ...msg, badge: msg.badge ? { label: QUALITY[msg.badge].label, quality: msg.badge } : undefined });
+  announceEndgame();
   turnBox();
   save();
   // A safety check before moving, only when something really is in danger and Stockfish agrees it matters.
@@ -166,12 +188,48 @@ function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutr
   void current!.then((r) => {
     if (t !== token || phase !== 'you' || game.fen() !== fen || busy) return;
     const [best] = replay(fen, r.lines[0]?.uci.slice(0, 1) ?? []);
+    if (settings.level >= 1) { void findMoveCheck(fen, ply, r.lines[0], t); return; }
     const quiz = dangerQuiz(fen, you, Math.random, (sq) => !!best && best.to === sq && !!best.captured);
     if (!quiz || quiz.squares.every((s) => askedAbout.has(s))) return;
     lastDangerPly = ply;
     askedAbout = new Set(quiz.squares);
     ask(quiz, () => {}, true);
   });
+}
+
+/**
+ * Club and Fort: when the engine finds a move that wins material or mates, ask
+ * the learner to find it among tempting moves that are clearly worse.
+ * Fort skips the obvious case of simply taking an undefended piece.
+ */
+async function findMoveCheck(fen: string, ply: number, top: Line | undefined, t: number) {
+  if (!top) return;
+  const line = replay(fen, top.uci.slice(0, 8));
+  const best = line[0];
+  if (!best) return;
+  const mateAt = line.findIndex((m) => m.san.endsWith('#'));
+  const mates = mateAt >= 0 && mateAt <= 6 && line[mateAt]!.color === you;
+  const gain = materialSwing(fen, line, 4, you);
+  if (!mates && gain < 2) return;
+  if (settings.level >= 2 && best.captured && hanging(fen, other(you)).some((h) => h.square === best.to && !h.defended)) return;
+  if (askedAbout.has(best.lan)) return;
+  const b = new Chess(fen);
+  const tempting = b.moves({ verbose: true }).filter((m) => m.lan !== best.lan && (m.captured || m.san.includes('+') || attacksSomething(m))).map(toUci).slice(0, 10);
+  if (tempting.length < 2) return;
+  const r = await engines().coach.search(fen, { movetime: 800, multipv: tempting.length, searchmoves: tempting });
+  if (t !== token || phase !== 'you' || game.fen() !== fen || busy) return;
+  const others = r.lines.map((l) => ({ move: replay(fen, l.uci.slice(0, 1))[0]!, win: winPct(l) })).filter((c) => c.move);
+  const gainText = mates ? `Porta a mat: ${lineSan(line.slice(0, mateAt + 1))}.` : `Guanya material: ${lineSan(line.slice(0, 4))}.`;
+  const quiz = findMoveQuiz(fen, { move: best, win: winPct(top) }, others, gainText, settings.level);
+  if (!quiz) return;
+  lastDangerPly = ply;
+  askedAbout = new Set([best.lan]);
+  ask(quiz, () => {}, true);
+}
+/** The move puts a piece of more value (or an undefended one) under attack. */
+function attacksSomething(m: Move): boolean {
+  const after = new Chess(m.after);
+  return hanging(m.after, other(m.color)).some((h) => after.attackers(h.square, m.color).includes(m.to as Square));
 }
 let askedAbout = new Set<string>();
 
@@ -638,7 +696,7 @@ async function rivalMove() {
   const fresh = lingering ? null : threat;
 
   asked++;
-  const quiz = settings.ask && !m.captured && (fresh || asked >= 3) ? rivalIdeaQuiz(m, you, fresh, stopped) : null;
+  const quiz = settings.ask && !m.captured && (fresh || asked >= 3) ? rivalIdeaQuiz(m, you, fresh, stopped, Math.random, settings.level) : null;
   const arrows = threat ? [arrow(threat.move.from, threat.move.to, 'red')] : [];
   if (quiz) {
     asked = 0;

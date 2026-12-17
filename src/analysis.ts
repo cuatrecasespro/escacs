@@ -77,7 +77,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** White-view centipawns of a line evaluated with `fen` to move. */
 export const whiteCp = (score: Score, fen: string) => cpOf(score) * (fen.split(' ')[1] === 'w' ? 1 : -1);
 
-function materialSwing(fen: string, moves: Move[], plies: number, color: Color): number {
+export function materialSwing(fen: string, moves: Move[], plies: number, color: Color): number {
   if (!moves.length) return 0;
   const sign = color === 'w' ? 1 : -1;
   // Measure where the line settles: the first position (after at least two plies) not followed by a capture.

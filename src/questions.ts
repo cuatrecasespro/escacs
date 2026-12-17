@@ -2,7 +2,7 @@
 // is true in the position, the distractors are checked to be false.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import type { Threat } from './analysis';
-import { PIECE, hanging, other, sanCa } from './chessca';
+import { PIECE, fromSq, hanging, other, sanCa } from './chessca';
 import { reasonText, reasons, ref, type Reason } from './position';
 
 export interface Option { label: string; correct: boolean }
@@ -27,8 +27,10 @@ export function firstPerson(label: string): string {
 const mine = (options: Option[]) => options.map((o) => ({ ...o, label: firstPerson(o.label) }));
 
 /** «Què vol el rival amb …?» */
-export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, prevents: Move | null, rnd = Math.random): Quiz | null {
+export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, prevents: Move | null, rnd = Math.random, level = 0): Quiz | null {
   const after = new Chess(move.after);
+  // Club and up: a piece simply attacking one of yours is obvious (the coach already warns): don't quiz it.
+  if (level >= 1 && threat && threat.kind !== 'mate' && threat.move.from === move.to && !prevents) return null;
   const why = reasons(move, { you }).filter((r) => r.kind !== 'weak' && r.kind !== 'check');
   let right: string | null = null;
   const squares: Square[] = [];
@@ -49,15 +51,30 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
   const myPieces = after.board().flat().filter((p) => p && p.color === you && p.type !== 'k' && p.type !== 'p') as { square: Square; type: Move['piece']; color: Color }[];
   const attacked = (s: Square) => after.attackers(s, move.color).length > 0;
   const falses: string[] = [];
-  if (!threat || threat.kind !== 'mate') falses.push('Vol fer-me mat');
+  if (level >= 1) {
+    // Plausible decoys: pieces it does hit but can't win (defended), and real-looking plans that are false here.
+    const them = move.color;
+    for (const p of myPieces) {
+      if (!after.attackers(p.square, them).includes(move.to as Square)) continue;
+      if (hanging(move.after, you).some((h) => h.square === p.square)) continue;
+      falses.push(`Vol capturar ${ref(p.type, p.square, you, you)}`);
+    }
+    if (!kinds.has('file') && move.piece === 'r') falses.push('Vol ocupar una columna oberta');
+    if (!kinds.has('king') && (move.piece === 'q' || move.piece === 'n')) falses.push('Prepara un atac contra el meu rei');
+    if (!kinds.has('castle') && move.piece !== 'k') falses.push('Prepara l’enroc');
+  }
+  if ((!threat || threat.kind !== 'mate') && level === 0) falses.push('Vol fer-me mat');
   const queen = myPieces.find((p) => p.type === 'q');
   if (queen && !attacked(queen.square)) falses.push(`Ataca ${ref('q', queen.square, you, you)}`);
   for (const p of shuffle(myPieces.filter((x) => x.type !== 'q' && !attacked(x.square)), rnd).slice(0, 2)) falses.push(`Ataca ${ref(p.type, p.square, you, you)}`);
   if (!kinds.has('develop') && !kinds.has('castle')) falses.push('Treu una peça al joc');
   if (!kinds.has('defend') && !kinds.has('escape')) falses.push('Defensa una peça que estava atacada');
   if (!kinds.has('centre')) falses.push('Guanya espai al centre');
-  if (!move.captured) falses.push('Vol canviar peces');
-  const pool = shuffle([...new Set(falses)].filter((f) => f !== right), rnd).slice(0, 2);
+  if (!move.captured && level === 0) falses.push('Vol canviar peces');
+  // Harder levels: the plausible decoys first, and one more option.
+  const uniq = [...new Set(falses)].filter((f) => f !== right);
+  const plausible = level >= 1 ? uniq.filter((f) => /capturar|columna|atac|enroc|centre|Defensa/.test(f)) : [];
+  const pool = [...shuffle(plausible, rnd), ...shuffle(uniq.filter((f) => !plausible.includes(f)), rnd)].slice(0, level >= 2 ? 3 : 2);
   if (pool.length < 2) return null;
 
   const answer = [threat?.text, prevents ? `Impedeix ${sanCa(prevents.san)}, que t’anava bé.` : '', reasonText(why, 2)].filter(Boolean).join(' ');
@@ -96,3 +113,38 @@ export function dangerQuiz(fen: string, you: Color, rnd = Math.random, winnable:
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const pieceWord = (t: Move['piece']) => PIECE[t][1];
+
+/* ------------------------------------------------------ «Troba la jugada» */
+
+export interface Candidate { move: Move; win: number }
+
+/** Short label for a move option: «Cxe5 (el cavall captura el peó d’e5)». */
+export function moveLabel(m: Move): string {
+  const what = m.captured ? `${PIECE[m.piece][0]} captura ${PIECE[m.captured][0]} ${fromSq(m.to)}` : `${PIECE[m.piece][0]} a ${m.to}`;
+  // No «+»/«#» and no «mat»: that would give the answer away.
+  return `${sanCa(m.san).replace(/[+#]$/, '')} (${what})`;
+}
+
+/**
+ * Club and Fort: instead of «is something hanging?», ask for the move itself.
+ * `best` wins material or mates (checked by the engine); the decoys are tempting
+ * moves (captures, checks, attacks) that the engine shows are clearly worse.
+ */
+export function findMoveQuiz(fen: string, best: Candidate, others: Candidate[], gainText: string, level: number, rnd = Math.random): Quiz | null {
+  const n = level >= 2 ? 3 : 2;
+  const decoys = others.filter((c) => c.move.lan !== best.move.lan && best.win - c.win >= 15)
+    // The most tempting first: captures and checks, then the ones the engine likes most.
+    .sort((a, b) => Number(!!b.move.captured || b.move.san.includes('+')) - Number(!!a.move.captured || a.move.san.includes('+')) || b.win - a.win)
+    .slice(0, n);
+  if (decoys.length < n) return null;
+  const mate = best.move.san.endsWith('#') || /mat/.test(gainText);
+  const prompt = level >= 2
+    ? 'Aquí tens una jugada molt forta. La veus?'
+    : mate ? 'Hi ha una jugada que guanya la partida. Quina és?' : 'Hi ha una jugada que guanya material. Quina és?';
+  return {
+    prompt,
+    options: shuffle([{ label: moveLabel(best.move), correct: true }, ...decoys.map((c) => ({ label: moveLabel(c.move), correct: false }))], rnd),
+    answer: `${sanCa(best.move.san)}. ${gainText} Juga-la al tauler.`,
+    squares: [best.move.from as Square, best.move.to as Square],
+  };
+}

@@ -81,6 +81,8 @@ test('proposa un pla amb passos explicats', async ({ page }) => {
 });
 
 test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => {
+  // Nivell Aprenent: la pregunta senzilla de peces en perill.
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 0, stop: true, ask: true })));
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
   // Amb una pregunta pendent no surt el bloc «Et toca a tu»: respon o mou.
@@ -111,6 +113,8 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
 });
 
 test('la conversa va de dalt a baix i es desplaça fins on comença el text nou', async ({ page }) => {
+  // Nivell Aprenent: la pregunta senzilla de peces en perill.
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 0, stop: true, ask: true })));
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
   // El missatge més nou és l'últim i les respostes hi són just a sota.
@@ -230,6 +234,24 @@ test('mode fosc: es tria al menú i es recorda', async ({ page }) => {
   expect(bg).toBe('rgb(17, 23, 20)');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('nivell Club: en lloc de «hi ha res en perill?», demana trobar la jugada que guanya', async ({ page }) => {
+  await page.goto(fenUrl('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'));
+  await expect(title(page)).toHaveText('Hi ha una jugada que guanya la partida. Quina és?', { timeout: 25_000 });
+  const opts = page.locator('#coach-options .chip');
+  expect(await opts.count()).toBe(4); // 3 jugades + «No ho sé»
+  await page.getByRole('button', { name: /^Dxf7 / }).click();
+  await expect(title(page)).toHaveText('Exacte!');
+});
+
+test('final: el coach l’anuncia i ofereix la guia, que és opcional', async ({ page }) => {
+  await page.goto(fenUrl('8/5k2/8/P7/8/8/5K2/R5r1 w - - 0 1'));
+  await waitYourTurn(page);
+  await expect(page.locator('#chat > .msg.from-coach', { hasText: 'Som en un final de torres' })).toHaveCount(1);
+  await page.getByRole('button', { name: '📘 Com es juga aquest final?' }).click();
+  await expect(title(page)).toHaveText('📘 Guia: final de torres');
+  await expect(page.locator('#chat > .msg.from-coach').last()).toContainText('ja és darrere del peó passat d’a5');
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {

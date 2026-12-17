@@ -60,3 +60,31 @@ describe('les respostes parlen en primera persona', () => {
     for (const o of q.options) expect(o.label).not.toMatch(/\bte(u|va|us|ves)\b/);
   });
 });
+
+describe('preguntes segons el nivell del rival', () => {
+  it('a partir de Club no pregunta l’obvi (una peça que n’ataca una altra directament)', async () => {
+    const { rivalIdeaQuiz } = await import('../src/questions');
+    const { Chess } = await import('chess.js');
+    const b = new Chess('rnbqkbnr/pppppppp/8/8/4N3/8/PPPPPPPP/R1BQKBNR b KQkq - 0 1');
+    const m = b.move('d5');
+    const after = new Chess(m.after.replace(' w ', ' b '));
+    const threat = { kind: 'material', move: after.move('dxe4'), text: 'El peó vol capturar el teu cavall.' } as never;
+    const rnd = () => 0.3;
+    expect(rivalIdeaQuiz(m, 'w', threat, null, rnd, 0)).not.toBeNull();
+    expect(rivalIdeaQuiz(m, 'w', threat, null, rnd, 1)).toBeNull();
+  });
+  it('«Troba la jugada»: la bona i trampes temptadores, més opcions al nivell Fort', async () => {
+    const { findMoveQuiz } = await import('../src/questions');
+    const { Chess } = await import('chess.js');
+    const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+    const mv = (s: string) => new Chess(fen).move(s);
+    const best = { move: mv('Qxf7#'), win: 100 };
+    const others = ['Qxe5+', 'Bxf7+', 'Qxf7#', 'Qh4'].filter((s) => s !== 'Qxf7#').map((s, i) => ({ move: mv(s), win: 40 - i * 10 }));
+    const club = findMoveQuiz(fen, best, others, 'Porta a mat: Dxf7#.', 1, () => 0.5)!;
+    expect(club.options).toHaveLength(3);
+    expect(club.options.find((o) => o.correct)!.label).toBe('Dxf7 (la dama captura el peó de f7)');
+    const fort = findMoveQuiz(fen, best, others, 'Porta a mat: Dxf7#.', 2, () => 0.5)!;
+    expect(fort.options).toHaveLength(4);
+    expect(fort.prompt).toBe('Aquí tens una jugada molt forta. La veus?');
+  });
+});
