@@ -12,4 +12,4 @@ export async function waitYourTurn(page: Page, timeout = 30_000) {
   await expect(page.locator('#coach-actions.turn')).toBeVisible({ timeout });
 }
 
-export const fenUrl = (fen: string) => `./?fen=${encodeURIComponent(fen)}`;
+export const fenUrl = (fen: string, pause = 0) => `./?pausa=${pause}&fen=${encodeURIComponent(fen)}`;

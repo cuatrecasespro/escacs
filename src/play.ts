@@ -12,7 +12,7 @@ import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { dangerQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
-  arrow, board, clearChat, renderMoves, revealBoard, say, setActions, setEval, setPlayers, setToolbar, youSay,
+  arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice,
 } from './ui';
 
@@ -31,6 +31,8 @@ export const loadSettings = (): Settings => clampLevel({ ...defaults, ...JSON.pa
 /** The coach always analyses at full strength, with equal time for every comparison. */
 const COACH_MS = 1000;
 const VERIFY_MS = 2200;
+/** How long «El rival està pensant» stays once the learner has reached it (`?pausa=0` for tests). */
+const RIVAL_PAUSE = Number(new URLSearchParams(location.search).get('pausa') ?? 2500);
 
 type Phase = 'you' | 'checking' | 'paused' | 'question' | 'rival' | 'over';
 
@@ -551,10 +553,14 @@ async function rivalMove() {
   const t = ++token;
   phase = 'rival';
   renderAll();
-  say({ title: 'El rival pensa…', tone: 'thinking', quiet: true, status: 'Juga el rival', actions: [] });
+  const thinking = say({ title: 'El rival està pensant', tone: 'thinking', quiet: true, actions: [] });
   const lv = level();
   const before = game.fen();
-  const r = await engines().rival.search(before, { movetime: lv.movetime, skill: lv.skill, elo: lv.elo });
+  // The engine searches while the learner finishes reading; the move comes after both.
+  const [r] = await Promise.all([
+    engines().rival.search(before, { movetime: lv.movetime, skill: lv.skill, elo: lv.elo }),
+    readPause(thinking, live(t), RIVAL_PAUSE),
+  ]);
   if (t !== token || !r.best) return;
   const m = game.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] });
   quality[history().length - 1] = null;

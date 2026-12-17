@@ -120,8 +120,40 @@ function post(el: HTMLElement, notify = true) {
 
 const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte' };
 
+/** Reading time for the text the learner hasn't read yet (slow readers: children, older adults). */
+function readingMs() {
+  let words = 0;
+  for (let el = unread; el && el.id !== 'coach-reply'; el = el.nextElementSibling as HTMLElement | null)
+    if (el.classList.contains('msg') && !el.classList.contains('typing') && !el.classList.contains('you')) words += (el.innerText.match(/\S+/g) ?? []).length;
+  return Math.min(1200 + words * 260, 16000);
+}
+
+/** Is this line fully on screen (the learner has scrolled down to it)? */
+function seen(el: HTMLElement) {
+  if (!el.isConnected) return true;
+  const v = viewport(), r = el.getBoundingClientRect();
+  return r.height > 0 && r.top >= v.top - 2 && r.bottom <= v.bottom + 2;
+}
+
+/**
+ * A natural pause before the rival moves: a «thinking» line in the chat that
+ * lasts until the learner has had time to read what came before it. Reaching
+ * the line means the text above is read; then it stays `hold` ms more.
+ */
+export async function readPause(el: HTMLElement, live: () => boolean, hold = 2500) {
+  const posted = performance.now();
+  const reading = hold ? readingMs() : 0;
+  const tick = () => new Promise((r) => setTimeout(r, 150));
+  // Visible straight away: everything new was on screen at once, so give it reading time.
+  // Reached by scrolling: they read on the way down, so only the short hold.
+  const atOnce = seen(el);
+  while (live() && !seen(el)) await tick();
+  const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
+  while (live() && el.isConnected && performance.now() < until) await tick();
+}
+
 /** Coach message, added at the end of the conversation. Thinking messages show as a typing line instead. */
-export function say(m: Say) {
+export function say(m: Say): HTMLElement {
   const card = $('coach');
   card.classList.toggle('busy', m.tone === 'thinking');
   if (m.extra !== undefined) $('coach-extra').replaceChildren(...(m.extra ? [m.extra] : []));
@@ -133,7 +165,7 @@ export function say(m: Say) {
     t.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
     t.append(document.createTextNode(m.title));
     post(t, false);
-    return;
+    return t;
   }
   const bubble = document.createElement('div');
   bubble.className = 'msg from-coach';
@@ -168,6 +200,7 @@ export function say(m: Say) {
   lastSpoken = spoken;
   if (m.quiet) stopVoice();
   else if (voice.auto) void speak(speechText(lastSpoken));
+  return bubble;
 }
 
 /** The learner's reply, shown on the right of the conversation. */
@@ -238,7 +271,8 @@ export function setActions(actions: Action[], label?: string, variant?: 'turn') 
   const host = $('coach-actions');
   host.classList.toggle('labelled', !!label);
   host.classList.toggle('turn', variant === 'turn');
-  const items: HTMLElement[] = actions.map((a) => button(a.label, a.run, a.kind ?? 'secondary', a.id));
+  // Pressing a button means the learner has read what came before.
+  const items: HTMLElement[] = actions.map((a) => button(a.label, () => { unread = null; following = true; a.run(); }, a.kind ?? 'secondary', a.id));
   if (label && actions.length) {
     const cap = document.createElement('span');
     cap.className = 'actions-label';

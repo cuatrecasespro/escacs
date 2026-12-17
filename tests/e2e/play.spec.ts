@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { coach, fenUrl, title, type, waitYourTurn } from './helpers';
 
 test('partida sencera: jugo, Stockfish respon i l’entrenador valora la jugada', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?pausa=0');
   await expect(title(page)).toHaveText('Hola! Juguem una partida?');
   await page.locator('#start').click();
   await page.getByText('Aprenent', { exact: true }).click();
@@ -145,6 +145,19 @@ test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Ent
   await page.locator('#understood').click();
   await expect(page.locator('#rewind')).toBeHidden();
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
+});
+
+test('abans que mogui el rival, «El rival està pensant» dona temps per llegir', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 2500));
+  await waitYourTurn(page);
+  await type(page, 'Cf3');
+  const line = page.locator('#chat .msg.typing', { hasText: 'El rival està pensant' });
+  await expect(line).toBeVisible({ timeout: 20_000 });
+  await expect(line.locator('.dots i')).toHaveCount(3);
+  const shown = Date.now();
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 30_000 });
+  expect(Date.now() - shown).toBeGreaterThan(2300);
+  await expect(page.locator('#chat .msg.from-coach', { hasText: 'El rival ha jugat' }).last()).toBeVisible({ timeout: 20_000 });
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {
