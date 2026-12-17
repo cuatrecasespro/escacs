@@ -66,14 +66,14 @@ test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => 
   await page.locator('#understood').click({ timeout: 15_000 });
   await expect(page.locator('.board-row.lesson')).toHaveCount(0);
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'Dona’m una pista' }).click();
+  await page.getByRole('button', { name: 'Una pista' }).click();
   await expect(title(page)).toHaveText('Pista 1', { timeout: 20_000 });
 });
 
 test('proposa un pla amb passos explicats', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'Recomana’m un pla' }).click();
+  await page.getByRole('button', { name: 'El meu pla' }).click();
   await expect(title(page)).toHaveText(/^El teu pla: /, { timeout: 30_000 });
   await expect(coach(page)).toContainText('Si el rival només esperés, podries fer:');
   await expect(coach(page)).toContainText('1. ');
@@ -122,7 +122,7 @@ test('la conversa va de dalt a baix i es desplaça fins on comença el text nou'
   await page.waitForTimeout(800);
   const pos = await page.evaluate(() => {
     const c = document.getElementById('chat')!.getBoundingClientRect();
-    const you = [...document.querySelectorAll('#chat .msg.from-coach')].at(-1)!.getBoundingClientRect();
+    const you = [...document.querySelectorAll('#chat > .msg.from-coach')].at(-1)!.getBoundingClientRect();
     return { chatTop: c.top, chatBottom: c.bottom, youTop: you.top };
   });
   expect(pos.youTop).toBeGreaterThanOrEqual(pos.chatTop - 1);
@@ -133,8 +133,9 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
   // «Et toca a tu» i l'ajuda, junts al mateix requadre.
-  await expect(page.locator('#coach-actions.turn .actions-label')).toHaveText('Mou una peça o demana’m ajuda');
-  await expect(page.locator('#coach-actions.turn button')).toHaveText(['Dona’m una pista', 'Recomana’m un pla', 'Què vol el rival?']);
+  await expect(page.locator('#coach-actions.turn .msg-title')).toHaveText('Mou una peça');
+  await expect(page.locator('#coach-actions.turn .tag')).toHaveText('Et toca a tu');
+  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', '🧭 El meu pla', '👀 Què vol el rival?']);
   await page.locator('#menu-btn').click();
   await expect(page.locator('.legend')).toContainText('L’entrenador et demana alguna cosa');
 });

@@ -267,12 +267,33 @@ export function setOptions(options: Choice[]) {
 }
 
 /** Command buttons under the conversation. `label` heads the group; `variant` 'turn' = the «Et toca a tu» box. */
-export function setActions(actions: Action[], label?: string, variant?: 'turn') {
+export function setActions(actions: Action[], label?: string, variant?: 'turn', sub?: string) {
   const host = $('coach-actions');
   host.classList.toggle('labelled', !!label);
   host.classList.toggle('turn', variant === 'turn');
   // Pressing a button means the learner has read what came before.
   const items: HTMLElement[] = actions.map((a) => button(a.label, () => { unread = null; following = true; a.run(); }, a.kind ?? 'secondary', a.id));
+  if (variant === 'turn' && actions.length) {
+    // A request from the coach, like a question bubble; the help is small and secondary inside it.
+    const bubble = document.createElement('div');
+    bubble.className = 'msg from-coach turn-bubble';
+    bubble.dataset.tone = 'question';
+    const head = document.createElement('div');
+    head.className = 'msg-head';
+    head.innerHTML = '<span class="tag">Et toca a tu</span>';
+    const title = document.createElement('p');
+    title.className = 'msg-title';
+    title.textContent = label ?? '';
+    const help = document.createElement('div');
+    help.className = 'turn-help';
+    help.append(...items);
+    bubble.append(head, title);
+    if (sub) { const p = document.createElement('p'); p.className = 'turn-sub'; p.textContent = sub; bubble.append(p); }
+    bubble.append(help);
+    host.replaceChildren(bubble);
+    replyChanged();
+    return;
+  }
   if (label && actions.length) {
     const cap = document.createElement('span');
     cap.className = 'actions-label';

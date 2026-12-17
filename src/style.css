@@ -219,12 +219,17 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions-label { width: 100%; font-size: .88rem; color: var(--muted); font-weight: 600; }
-/* «Et toca a tu» + optional help, in one dashed box: moving is the main thing, help is on request. */
-/* Blue = the coach asks you to do something: same blue as questions and answer chips. */
-.actions.turn { padding: 10px 12px 12px; border-radius: 16px; background: #e6eef8; border: 1.5px dashed #2a66b0; gap: 8px; }
-.actions.turn .actions-label { color: #1d3f6e; font-weight: 700; font-size: .98rem; margin-bottom: 2px; }
-.actions.turn .btn.help { min-height: 44px; padding: 8px 16px; border-radius: 999px; background: #fff; color: #1d3f6e; border: 2px solid #9db8dc; font-weight: 650; }
-.actions.turn .btn.help:hover { background: #d6e3f4; border-color: #2a66b0; }
+/* «Et toca a tu»: a coach request bubble (blue, like questions). The help inside is small,
+   left-aligned and square-ish, so it never looks like the right-aligned answer chips. */
+.actions.turn { display: block; }
+.turn-bubble { max-width: 92%; display: grid; gap: 4px; }
+.turn-sub { font-size: .88rem; color: var(--muted); margin-top: 6px !important; }
+.turn-help { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+.actions.turn .btn.help {
+  min-height: 36px; padding: 4px 10px; border-radius: 10px; font-size: .9rem; font-weight: 600;
+  background: rgb(255 255 255 / .7); color: #1d3f6e; border: 1px solid #b7cbe6;
+}
+.actions.turn .btn.help:hover { background: #fff; border-color: #2a66b0; }
 .btn.help { min-height: 40px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border-color: var(--line); color: var(--ink); font-weight: 600; font-size: .95rem; }
 .btn.help:hover { background: var(--green-soft); border-color: var(--green-2); }
 .actions:empty { display: none; }

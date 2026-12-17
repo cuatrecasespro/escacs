@@ -135,13 +135,13 @@ function toolbar() {
 /* ----------------------------------------------------------- your turn */
 
 const turnActions = (): Action[] => [
-  { label: 'Dona’m una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
-  { label: 'Recomana’m un pla', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
-  { label: 'Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
+  { label: '💡 Una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
+  { label: '🧭 El meu pla', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
+  { label: '👀 Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
 ];
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
-const TURN = 'Mou una peça o demana’m ajuda';
-function turnBox() { if (phase === 'you') setActions(turnActions(), TURN, 'turn'); }
+// The buttons are short; the chat echoes them as natural phrases («Dona’m una pista»…).
+function turnBox() { if (phase === 'you') setActions(turnActions(), 'Mou una peça', 'turn', 'Si t’encalles, et puc ajudar:'); }
 
 function analyseCurrent() {
   const t = token;
