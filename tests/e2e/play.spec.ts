@@ -82,7 +82,7 @@ test('proposa un pla amb passos explicats', async ({ page }) => {
 
 test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
-  await expect(title(page)).toHaveText('Abans de moure: hi ha res en perill?', { timeout: 20_000 });
+  await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
   await page.getByRole('button', { name: 'No, tot està tranquil' }).click();
   await expect(title(page)).toHaveText('No ben bé. Torna-hi.');
   await page.getByRole('button', { name: 'Sí: la meva dama d’h5 està en perill' }).click();
@@ -109,7 +109,7 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
 
 test('la conversa va de dalt a baix i es desplaça fins on comença el text nou', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
-  await expect(title(page)).toHaveText('Abans de moure: hi ha res en perill?', { timeout: 20_000 });
+  await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
   // El missatge més nou és l'últim i les respostes hi són just a sota.
   expect(await page.locator('#chat > *').last().getAttribute('id')).toBe('coach-reply');
   await expect(page.locator('#chat > .msg').first()).toContainText('Comencem!');

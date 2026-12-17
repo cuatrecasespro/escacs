@@ -69,14 +69,14 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
   };
 }
 
-/** «Abans de moure: hi ha res en perill?» Only asked when something really is. */
+/** «Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?» Only asked when something really is. */
 export function dangerQuiz(fen: string, you: Color, rnd = Math.random, winnable: (sq: Square) => boolean = () => true): Quiz | null {
   const yours = hanging(fen, you), theirs = hanging(fen, other(you)).filter((d) => winnable(d.square));
   if (!yours.length && !theirs.length) return null;
   const b = new Chess(fen);
   const opts: Option[] = [];
   if (yours[0]) opts.push({ label: `Sí: ${ref(yours[0].type, yours[0].square, you, you)} està en perill`, correct: true });
-  if (theirs[0]) opts.push({ label: `Sí: puc atacar ${ref(theirs[0].type, theirs[0].square, other(you), you)}`, correct: true });
+  if (theirs[0]) opts.push({ label: `Sí: puc guanyar ${ref(theirs[0].type, theirs[0].square, other(you), you)}`, correct: true });
   opts.push({ label: 'No, tot està tranquil', correct: false });
   const safe = b.board().flat().filter((p) => p && p.color === you && p.type !== 'k' && !yours.some((d) => d.square === p.square)) as { square: Square; type: Move['piece'] }[];
   const decoy = shuffle(safe.filter((p) => p.type !== 'p'), rnd)[0];
@@ -88,7 +88,7 @@ export function dangerQuiz(fen: string, you: Color, rnd = Math.random, winnable:
     theirs[0] ? `${cap(ref(theirs[0].type, theirs[0].square, other(you), you))} està ${state(theirs[0])}: mira si la pots guanyar, però comprova abans què passa després.` : '',
   ].filter(Boolean).join(' ');
   return {
-    prompt: 'Abans de moure: hi ha res en perill?',
+    prompt: 'Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?',
     options: mine(shuffle(opts, rnd)),
     answer,
     squares: [...yours.slice(0, 1), ...theirs.slice(0, 1)].map((d) => d.square),
