@@ -45,7 +45,7 @@ const paragraphs = (t?: string | string[]) => (Array.isArray(t) ? t : t ? [t] : 
  * followed by the answer chips and buttons. When something new arrives we
  * scroll just enough to show it, but never past the first line the learner
  * hasn't read yet. If they have scrolled up to reread, we leave them there and
- * show a «↓ Missatges nous» button instead.
+ * leave them there. A floating «↓» button shows whenever there is text below.
  */
 const MAX_MESSAGES = 120;
 /** First message the learner hasn't had the chance to read (cleared when they interact). */
@@ -89,7 +89,6 @@ function showNew(smooth = true) {
   const start = unread?.isConnected ? unread.getBoundingClientRect().top : end;
   const d = Math.min(end - v.bottom + 12, start - v.top - 12);
   if (d > 0) v.by(d, smooth);
-  $('new-msgs').hidden = true;
   following = true;
 }
 export const goLatest = showNew;
@@ -118,7 +117,7 @@ function post(el: HTMLElement, notify = true) {
   }
   if (keep) { follow(); return; }
   if (el.classList.contains('you')) return;
-  if (notify) $('new-msgs').hidden = false;
+  if (notify) updateNudge();
 }
 
 const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte' };
@@ -158,19 +157,35 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
   // Never wait forever: if the learner doesn't scroll, the rival moves anyway after a while.
   const latest = posted + Math.max(hold, reading) + 10_000;
   // The line is below, out of sight: a floating button says so and takes them there.
-  const nudge = $('new-msgs');
-  while (live() && !seen(el) && performance.now() < latest) {
-    if (nudge.hidden || !nudge.dataset.end) {
-      nudge.textContent = '↓ El rival està pensant';
-      nudge.dataset.end = '1';
-      nudge.classList.add('waiting');
-      nudge.hidden = false;
-    }
-    await tick();
-  }
-  if (nudge.dataset.end) { delete nudge.dataset.end; nudge.classList.remove('waiting'); nudge.textContent = '↓ Missatges nous'; nudge.hidden = true; }
+  rivalThinking = el;
+  try {
+    while (live() && !seen(el) && performance.now() < latest) { updateNudge(); await tick(); }
+  } finally { rivalThinking = null; updateNudge(); }
   const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
   while (live() && el.isConnected && performance.now() < until) await tick();
+}
+
+/*
+ * Floating «↓» button: shown whenever part of the conversation is below what the
+ * learner sees. Tapping it moves down about one screen (keeping a few lines of
+ * context), never straight to the end, so a mistaken tap doesn't lose their place.
+ */
+let rivalThinking: HTMLElement | null = null;
+function updateNudge() {
+  const b = $('new-msgs');
+  const below = endOf() > viewport().bottom + 8;
+  b.hidden = !below;
+  const waiting = below && !!rivalThinking && !seen(rivalThinking);
+  b.classList.toggle('waiting', waiting);
+  const label = waiting ? '↓ El rival està pensant' : '↓';
+  if (b.textContent !== label) b.textContent = label;
+  b.setAttribute('aria-label', waiting ? 'El rival està pensant: baixa per veure-ho' : 'Continua llegint: baixa una pantalla');
+}
+function pageDown() {
+  const v = viewport();
+  const step = Math.max(80, (v.bottom - v.top) * 0.75);
+  const d = Math.min(endOf() - v.bottom + 12, step);
+  if (d > 0) v.by(d, true);
 }
 
 /** Coach message, added at the end of the conversation. Thinking messages show as a typing line instead. */
@@ -241,7 +256,6 @@ export function clearChat() {
   setOptions([]);
   setActions([]);
   $('coach-extra').replaceChildren();
-  $('new-msgs').hidden = true;
   unread = null;
   following = true;
   chat.scrollTop = 0;
@@ -249,18 +263,16 @@ export function clearChat() {
 
 export function initChat() {
   const chat = $('chat');
-  const check = () => { if (atEnd()) { $('new-msgs').hidden = true; following = true; } };
+  const check = () => { if (atEnd()) following = true; updateNudge(); };
   chat.addEventListener('scroll', check, { passive: true });
   window.addEventListener('scroll', check, { passive: true });
   // Reading by hand: stop following until they come back to the end.
   const manual = () => { unread = null; if (!atEnd()) following = false; };
   for (const ev of ['wheel', 'touchmove']) chat.addEventListener(ev, () => requestAnimationFrame(manual), { passive: true });
-  $('new-msgs').addEventListener('click', () => {
-    if (!$('new-msgs').dataset.end) { showNew(); return; }
-    const v = viewport();
-    const d = endOf() - v.bottom + 12;
-    if (d > 0) v.by(d, true);
-  });
+  $('new-msgs').addEventListener('click', pageDown);
+  window.addEventListener('resize', updateNudge);
+  // Content added or answers shown: the button may need to appear.
+  new MutationObserver(() => requestAnimationFrame(updateNudge)).observe(chat, { childList: true, subtree: true });
   // On a phone the conversation gets the rest of the screen under the board.
   const fit = () => {
     const phone = matchMedia('(max-width: 920px)').matches;

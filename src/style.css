@@ -202,6 +202,11 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
   padding: 10px 18px; border-radius: 999px; border: 0; background: var(--green); color: #fff; font-weight: 700;
   box-shadow: 0 6px 20px rgb(0 0 0 / .25);
 }
+/* Normal: a small round «↓» in the corner (like chat apps), so it hides almost nothing. */
+.new-msgs:not(.waiting) {
+  left: auto; right: 14px; transform: none; width: 48px; height: 48px; padding: 0;
+  border-radius: 50%; font-size: 1.35rem; line-height: 1; opacity: .92;
+}
 .new-msgs.waiting { white-space: nowrap; background: #2a5c9e; animation: nudge 1.4s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translate(-50%, 4px); } }
 @media (prefers-reduced-motion: reduce) { .new-msgs.waiting { animation: none; } }

@@ -191,8 +191,24 @@ test('si «El rival està pensant» queda a sota, un botó ho indica i hi porta'
   await type(page, 'Cf3');
   await expect(page.locator('#new-msgs')).toHaveText('↓ El rival està pensant', { timeout: 20_000 });
   await expect(page.locator('#moves .mv')).toHaveCount(1);
+  // Each tap moves down about one screen (never straight to the end): tap until the line shows.
+  const before = await page.locator('#chat').evaluate((c) => c.scrollTop);
   await page.locator('#new-msgs').click({ force: true }); // it bounces, so it is never «stable»
+  await page.waitForTimeout(600);
+  const step = (await page.locator('#chat').evaluate((c) => c.scrollTop)) - before;
+  expect(step).toBeGreaterThan(20);
+  expect(step).toBeLessThanOrEqual(140);
+  for (let i = 0; i < 8 && await page.locator('#new-msgs.waiting').isVisible(); i++) { await page.locator('#new-msgs').click({ force: true }); await page.waitForTimeout(500); }
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 15_000 });
+});
+
+test('la fletxa ↓ surt sempre que hi ha text a sota, no només quan pensa el rival', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '150px'; c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); });
+  await expect(page.locator('#new-msgs')).toHaveText('↓');
+  await expect(page.locator('#new-msgs')).toHaveAttribute('aria-label', /Continua llegint/);
+  await page.locator('#chat').evaluate((c) => { c.scrollTop = c.scrollHeight; c.dispatchEvent(new Event('scroll')); });
   await expect(page.locator('#new-msgs')).toBeHidden();
 });
 
