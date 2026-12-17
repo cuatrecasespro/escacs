@@ -76,6 +76,7 @@ body[data-typing="0"] .move-form { display: none; }
 .legend strong { color: var(--ink); }
 .sw { flex: none; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; border: 1px solid rgb(0 0 0 / .08); }
 .sw.question { background: #e6eef8; } .sw.good { background: #e7f1e8; } .sw.warn { background: #fbf0d9; } .sw.neutral { background: #f4efe4; } .sw.you { background: var(--green-2); }
+.sw.example { background: repeating-conic-gradient(#a9c0de 0 25%, #e8eff8 0 50%); background-size: 50% 50%; }
 .menu-item:hover { background: var(--green-soft); border-color: var(--green-2); }
 
 /* ---------- layout */
@@ -91,14 +92,19 @@ body[data-typing="0"] .move-form { display: none; }
 .stage { display: grid; gap: 8px; justify-items: center; }
 .board-row { scroll-margin-top: 130px; display: flex; gap: 10px; width: min(100%, calc(100dvh - 250px) + 26px); }
 .board-frame { flex: 1; min-width: 0; position: relative; }
-.rewind {
-  position: absolute; z-index: 5; bottom: calc(100% + 2px); left: 50%; white-space: nowrap; transform: translateX(-50%); max-width: calc(100% - 16px);
+.board-note {
+  position: absolute; z-index: 5; bottom: calc(100% + 2px); left: 50%; white-space: nowrap;
+  transform: translateX(-50%); max-width: calc(100% - 16px);
   padding: 2px 12px; border-radius: 999px; background: #2a5c9e; color: #fff; font-weight: 700; font-size: .92rem;
   box-shadow: 0 4px 14px rgb(0 0 0 / .25); pointer-events: none; text-align: center;
 }
-body:has(.board-row.rewinding) .player.top { visibility: hidden; }
-.board-row.rewinding .board { box-shadow: 0 0 0 4px #2a66b0, var(--shadow); }
-.board-row.rewinding cg-board { filter: saturate(.75); }
+/* Example board (the coach explains, it is not the real game): same board in pastel blue. */
+.board-row.lesson cg-board {
+  background-color: #e8eff8;
+  background-image: repeating-conic-gradient(#a9c0de 0 25%, #e8eff8 0 50%);
+}
+.board-row.lesson .board { box-shadow: 0 0 0 3px #7fa3d1, var(--shadow); }
+.board-row.lesson cg-board square.last-move { background-color: rgb(42 102 176 / .28); }
 .board { width: 100%; aspect-ratio: 1; border-radius: 6px; box-shadow: var(--shadow); }
 .board cg-container, .board cg-board { border-radius: 6px; }
 .board-row { padding-bottom: 20px; }

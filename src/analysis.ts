@@ -2,7 +2,7 @@
 // concrete engine line replayed with chess.js; nothing is invented.
 import { Chess, type Color, type Move } from 'chess.js';
 import { PIECE, VALUE, describe, lineSan, material, replay, sanCa } from './chessca';
-import { reasonText, reasons, type ReasonKind } from './position';
+import { reasonText, reasons, ref, type ReasonKind } from './position';
 
 export interface Score { cp?: number; mate?: number }
 export interface Line { multipv: number; depth: number; score: Score; uci: string[] }
@@ -246,3 +246,47 @@ export function explainGood(fen: string, pv: string[], you: Color, stopped?: Mov
   }
   return out.slice(0, 3);
 }
+
+/**
+ * «No entenc el perill»: a slower explanation of a rival threat, from the
+ * null-move line (what happens if the learner does nothing). Returns the
+ * paragraphs and the moves to show on the example board.
+ */
+export function explainDanger(nullFen: string, pv: string[], you: Color): { text: string[]; moves: Move[] } | null {
+  const all = replay(nullFen, pv.slice(0, 6));
+  const t = all[0];
+  if (!t || t.color === you) return null;
+  const rival = t.color;
+  const mateAt = all.findIndex((m) => m.san.endsWith('#'));
+  if (mateAt >= 0 && mateAt <= 4) {
+    const line = all.slice(0, mateAt + 1);
+    return {
+      moves: line,
+      text: [
+        mateAt === 0
+          ? `Si ara no fas res, el rival juga ${sanCa(t.san)} i és escac i mat: el teu rei no té cap casella on fugir i no pots tapar ni capturar la peça que fa escac.`
+          : `Si ara no fas res, el rival pot jugar ${lineSan(line)} i acaba amb escac i mat.`,
+        'Per evitar-ho: dona una casella lliure al teu rei, defensa la casella on arribaria la peça del rival, o fes fora (o captura) la peça que ataca.',
+      ],
+    };
+  }
+  if (!t.captured) {
+    const moves = all.slice(0, 4);
+    const lost = -materialSwing(nullFen, all, 4, you);
+    if (lost < 2) return null;
+    return { moves, text: [`Si ara no fas res, el rival comença amb ${sanCa(t.san)}. ${describe(t)}`, `La continuació seria ${lineSan(moves)}, i perdries ${points(lost)} de material.`] };
+  }
+  const b = new Chess(nullFen);
+  const defenders = b.attackers(t.to, you).length;
+  const text = [`Si ara no fas res, ${ref(t.piece, t.from, rival, you)} captura ${ref(t.captured, t.to, you, you)}.`];
+  if (!defenders) text.push('Aquesta peça teva no té cap defensa: la perdries de franc.');
+  else if (VALUE[t.piece] < VALUE[t.captured]) text.push(`Encara que la tens defensada, la peça que l’ataca val menys (${VALUE[t.piece]} contra ${VALUE[t.captured]}): el canvi et surt malament.`);
+  else text.push('La tens defensada, però no prou: hi ha més peces atacant que defensant.');
+  const moves = all.slice(0, 3);
+  const lost = -materialSwing(nullFen, all, 4, you);
+  if (moves.length > 1) text.push(`Fixa’t en la continuació: ${lineSan(moves)}${lost >= 1 ? `. Perdries ${points(lost)} de material.` : '.'}`);
+  const far = 'brq'.includes(t.piece) && Math.max(Math.abs(t.from.charCodeAt(0) - t.to.charCodeAt(0)), Math.abs(Number(t.from[1]) - Number(t.to[1]))) > 1;
+  text.push(`Com evitar-ho: mou la peça a una casella segura, defensa-la amb una altra peça${far ? ', o posa una peça al mig per tapar l’atac' : ''}. També pots fer una jugada encara més forta, com un escac o una amenaça més grossa.`);
+  return { moves, text };
+}
+const points = (n: number) => (n === 1 ? '1 punt' : `${n} punts`);

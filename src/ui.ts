@@ -320,8 +320,8 @@ export interface Show {
   onSquare?: (square: Square) => void;
   shapes?: DrawShape[];
   marks?: Partial<Record<Square, string>>;
-  /** A lesson that goes back in time: shows a banner over the board. */
-  rewind?: string;
+  /** The coach is showing an example, not the real game: pastel board + this banner. */
+  lesson?: string;
 }
 
 class Board {
@@ -369,10 +369,10 @@ class Board {
       drawable: { autoShapes: s.shapes ?? [] },
     });
     $('board').classList.toggle('asking', !!s.onSquare && !movable);
-    const banner = $('rewind');
-    banner.hidden = !s.rewind;
-    banner.textContent = s.rewind ?? '';
-    document.querySelector('.board-row')?.classList.toggle('rewinding', !!s.rewind);
+    const banner = $('board-note');
+    banner.hidden = !s.lesson;
+    banner.textContent = s.lesson ?? '';
+    document.querySelector('.board-row')?.classList.toggle('lesson', !!s.lesson);
   }
 
   private legal(fen: string, from: string, to: string): Move | null {

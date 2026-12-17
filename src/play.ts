@@ -3,7 +3,7 @@
 // (answered with options or on the board) and explains plans.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import {
-  QUALITY, classify, cpOf, evalPhrase, explainGood, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  QUALITY, classify, cpOf, evalPhrase, explainDanger, explainGood, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
   type Line, type Quality, type Threat,
 } from './analysis';
 import { PIECE, describe, fromSq, hanging, nullMove, other, replay, sanCa } from './chessca';
@@ -12,7 +12,7 @@ import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { dangerQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
-  arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setEval, setPlayers, setToolbar, youSay,
+  arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice,
 } from './ui';
 
@@ -151,7 +151,7 @@ function analyseCurrent() {
 }
 
 /** Hands the board to the learner. A message is optional (the previous one may already say it). */
-function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutral' | 'good' | 'warn'; badge?: Quality }, shapes: ReturnType<typeof arrow>[] = [], quiet = false) {
+function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutral' | 'good' | 'warn'; badge?: Quality; options?: Choice[] }, shapes: ReturnType<typeof arrow>[] = [], quiet = false) {
   phase = 'you';
   hint = 0;
   analyseCurrent();
@@ -176,7 +176,7 @@ function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutr
 let askedAbout = new Set<string>();
 
 /** Shows a multiple-choice question. `keepBoard` lets the learner move instead of answering. */
-function ask(q: Quiz, then: () => void, keepBoard = false) {
+function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
   let tries = 0;
   const marks: Partial<Record<Square, string>> = {};
   const choose = (correct: boolean) => {
@@ -184,7 +184,7 @@ function ask(q: Quiz, then: () => void, keepBoard = false) {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
       say({ title: 'Exacte!', text: q.answer, tone: 'good', options: [] });
-      then();
+      then(true);
       if (keepBoard) turnBox();
     } else if (++tries < 2) {
       say({ title: 'No ben bé. Torna-hi.', tone: 'question', options: choices() });
@@ -192,7 +192,7 @@ function ask(q: Quiz, then: () => void, keepBoard = false) {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
       say({ title: 'Mira-ho així', text: q.answer, tone: 'warn', options: [] });
-      then();
+      then(false);
       if (keepBoard) turnBox();
     }
   };
@@ -276,8 +276,9 @@ async function rivalPlanInner() {
   if (t !== token) return;
   const threat = explainThreat(nf, r.lines[0]?.uci ?? [], you);
   if (threat) {
-    board.annotate([arrow(threat.move.from, threat.move.to, 'red')]);
-    say({ title: 'Compte: hi ha una amenaça', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn' });
+    const arrows = [arrow(threat.move.from, threat.move.to, 'red')];
+    board.annotate(arrows);
+    say({ title: 'Compte: hi ha una amenaça', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn', options: dangerChoices(nf, r.lines[0]?.uci ?? [], arrows) });
     turnBox();
     return;
   }
@@ -468,6 +469,30 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
   revealBoard();
 }
 
+/* ------------------------------------------------- the example board */
+
+/*
+ * When the coach shows something that is not the real game (going back in
+ * time, what the rival could do), the board turns pastel with a banner on top.
+ */
+let demoGen = 0;
+function demo(start: string, moves: Move[], banner: string, end: ReturnType<typeof arrow>[], done: () => void) {
+  const g = ++demoGen;
+  const step = (i: number) => {
+    if (g !== demoGen) return;
+    const shown = moves.slice(0, i);
+    const next = moves[i];
+    board.show({
+      fen: shown.at(-1)?.after ?? start, lastMove: shown.at(-1) ?? null, lesson: banner,
+      shapes: next ? [arrow(next.from, next.to, next.color === you ? 'green' : 'red')] : end,
+    });
+    if (next) setTimeout(() => step(i + 1), i === 0 ? 1600 : 1300);
+    else done();
+  };
+  step(0);
+  return () => { if (g === demoGen) step(0); };
+}
+
 /**
  * «Ensenya-me-la»: go back in time on the board to the position before the
  * learner's move and play the better line slowly, with arrows. The rival only
@@ -479,37 +504,47 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
   const moves = replay(before, best.uci.slice(0, 3));
   const first = moves[0];
   if (!first) { void rivalMove(); return; }
-  const banner = `⏪ Tornem enrere: abans de ${sanCa(played.san)}`;
-  const step = (i: number) => {
-    if (t !== token) return;
-    const shown = moves.slice(0, i);
-    const fen = shown.length ? shown.at(-1)!.after : before;
-    const next = moves[i];
-    board.show({
-      fen, lastMove: shown.at(-1) ?? null, rewind: banner,
-      shapes: next ? [arrow(next.from, next.to, next.color === you ? 'green' : 'red')] : [arrow(first.from, first.to, 'green')],
-    });
-    if (i < moves.length) setTimeout(() => step(i + 1), i === 0 ? 1600 : 1300);
-    else done();
-  };
-  const actions = (): Action[] => [
-    { label: 'Entès', run: () => { if (t !== token) return; youSay('Entès'); renderAll(); void rivalMove(); }, kind: 'primary', id: 'understood' },
-    { label: 'Torna-la a veure', run: () => { if (t !== token) return; setActions([]); step(0); }, kind: 'secondary' },
+  say({ title: `Era millor ${sanCa(first.san)}`, text: explanation, tone: 'neutral', tag: 'Lliçó · tauler d’exemple', actions: [], options: [] });
+  revealBoard();
+  const again = demo(before, moves, `⏪ Tornem enrere: abans de ${sanCa(played.san)}`, [arrow(first.from, first.to, 'green')], () => setActions([
+    { label: 'Entès', run: () => { if (t !== token) return; demoGen++; youSay('Entès'); renderAll(); void rivalMove(); }, kind: 'primary', id: 'understood' },
+    { label: 'Torna-la a veure', run: () => { if (t !== token) return; setActions([]); again(); }, kind: 'secondary' },
     { label: 'Desfés i juga-la', run: () => {
-      token++;
+      token++; demoGen++;
       game.undo();
       quality.length = history().length;
       youSay('La desfaig');
       yourTurn({ title: 'Torna-hi', text: `Juga ${sanCa(first.san)} i mira què passa.` }, [arrow(first.from, first.to, 'green')]);
     }, kind: 'quiet' },
+  ], 'Mira-ho al tauler. Quan ho tinguis, prem «Entès» i jugarà el rival.'));
+}
+
+/** Answers to a «Compte» warning: «Ho veig» or a slower explanation shown on the example board. */
+function dangerChoices(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
+  return [
+    { label: 'Ho veig', run: () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'neutral' }) },
+    { label: 'No entenc el perill', run: () => showDanger(nf, pv, arrows) },
   ];
-  const done = () => setActions(actions(), 'Mira-ho al tauler. Quan ho tinguis, prem «Entès» i jugarà el rival.');
-  say({
-    title: `Era millor ${sanCa(first.san)}`, text: explanation, tone: 'neutral', tag: 'Lliçó · el tauler torna enrere',
-    actions: [], options: [],
-  });
+}
+
+function showDanger(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]) {
+  const d = explainDanger(nf, pv, you);
+  if (!d || phase !== 'you') { say({ title: 'Mira la fletxa vermella', text: 'Mostra la jugada que el rival vol fer. Pensa què passaria després.', tone: 'warn' }); return; }
+  const t = token, fen = game.fen();
+  phase = 'paused';
+  say({ title: 'T’ho ensenyo al tauler', text: d.text, tone: 'warn', tag: 'Explicació · tauler d’exemple', actions: [] });
   revealBoard();
-  step(0);
+  const back = () => {
+    if (t !== token || game.fen() !== fen) return;
+    demoGen++;
+    phase = 'you';
+    renderAll(arrows, true);
+    turnBox();
+  };
+  const again = demo(nf, d.moves, '👁 Exemple: si no fas res…', arrows, () => setActions([
+    { label: 'Entès', run: () => { youSay('Entès'); back(); }, kind: 'primary', id: 'understood' },
+    { label: 'Torna-ho a veure', run: () => { setActions([]); again(); }, kind: 'secondary' },
+  ], 'Mira-ho al tauler. Quan ho tinguis, prem «Entès» i tornem a la partida.'));
 }
 
 function takeBackOne(reply: Move | null, shapes: ReturnType<typeof arrow>[] = []) {
@@ -571,7 +606,8 @@ async function rivalMove() {
   // The coach reads the rival's move: its threat now, and what it prevents.
   say({ title: 'Miro què vol el rival…', tone: 'thinking', quiet: true, status: 'Pensant' });
   const nf = nullMove(game.fen());
-  const threat = nf ? explainThreat(nf, (await engines().coach.search(nf, { movetime: 600 })).lines[0]?.uci ?? [], you) : null;
+  const threatPv = nf ? (await engines().coach.search(nf, { movetime: 600 })).lines[0]?.uci ?? [] : [];
+  const threat = nf ? explainThreat(nf, threatPv, you) : null;
   if (t !== token) return;
   const mine = nullMove(before);
   const idea = mine ? explainThreat(mine, (await engines().coach.search(mine, { movetime: 400 })).lines[0]?.uci ?? [], you) : null;
@@ -591,16 +627,17 @@ async function rivalMove() {
     phase = 'question';
     say({ title: `El rival ha jugat ${sanCa(m.san)}`, text: describe(m), tone: 'neutral', status: 'Pregunta' });
     revealBoard();
-    ask(quiz, () => {
-      if (lingering) say({ title: 'I compte!', text: [`L’amenaça d’abans continua. ${threat!.text}`, 'Com t’hi defenses?'], tone: 'warn' });
+    ask(quiz, (ok) => {
+      if (lingering) say({ title: 'I compte!', text: [`L’amenaça d’abans continua. ${threat!.text}`, 'Com t’hi defenses?'], tone: 'warn', options: dangerChoices(nf!, threatPv, arrows) });
       yourTurn(undefined, arrows, true);
+      if (!lingering && threat && !ok) setOptions(dangerChoices(nf!, threatPv, arrows));
     });
     return;
   }
   const text = [why || describe(m)];
   if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
   if (threat) text.push(lingering ? `L’amenaça d’abans continua. ${threat.text}` : threat.text, 'Com t’hi defenses?');
-  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'warn' : 'neutral' }, arrows);
+  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'warn' : 'neutral', options: threat ? dangerChoices(nf!, threatPv, arrows) : undefined }, arrows);
 }
 
 /* ----------------------------------------------------------------- end */

@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, it, expect } from 'vitest';
-import { classify, explainGood, judgeMove, cpOf, evalPhrase, explainBest, explainRefutation, explainThreat, winPercent } from '../src/analysis';
+import { classify, explainDanger, explainGood, judgeMove, cpOf, evalPhrase, explainBest, explainRefutation, explainThreat, winPercent } from '../src/analysis';
 
 describe('valoració', () => {
   it('converteix mats en valors extrems ordenats', () => {
@@ -80,5 +80,24 @@ describe('per què una jugada és bona', () => {
     const text = explainGood('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', ['e1d1', 'e8d8'], 'w');
     expect(text.length).toBeGreaterThanOrEqual(2);
     expect(text.join(' ')).toMatch(/Per què t’ajuda/);
+  });
+});
+
+describe('«No entenc el perill»', () => {
+  it('explica una amenaça de mat i com evitar-la', () => {
+    // Negres a moure, però mirem què faria el rival (blanques) si passéssim.
+    const nf = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 3 3';
+    const d = explainDanger(nf, ['h5f7'], 'b')!;
+    expect(d.text[0]).toContain('Dxf7#');
+    expect(d.text[0]).toContain('escac i mat');
+    expect(d.text[1]).toMatch(/^Per evitar-ho/);
+    expect(d.moves).toHaveLength(1);
+  });
+  it('explica per què es perd una peça sense defensa', () => {
+    const nf = '4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1';
+    const d = explainDanger(nf, ['d1d5'], 'b')!;
+    expect(d.text[0]).toBe('Si ara no fas res, la torre de d1 del rival captura el teu cavall de d5.');
+    expect(d.text[1]).toContain('no té cap defensa');
+    expect(d.text.at(-1)).toContain('posa una peça al mig');
   });
 });

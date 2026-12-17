@@ -57,6 +57,15 @@ test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => 
   await page.getByRole('button', { name: 'Dedueix el pla del rival' }).click();
   await expect(title(page)).toHaveText('Compte: hi ha una amenaça', { timeout: 20_000 });
   await expect(coach(page)).toContainText('El rival amenaça mat amb Dxf7#');
+  // «No entenc el perill»: ho explica millor i ho ensenya al tauler d'exemple.
+  await page.getByRole('button', { name: 'No entenc el perill' }).click();
+  await expect(title(page)).toHaveText('T’ho ensenyo al tauler');
+  await expect(coach(page)).toContainText('escac i mat');
+  await expect(page.locator('#board-note')).toContainText('si no fas res');
+  await expect(page.locator('.board-row.lesson')).toBeVisible();
+  await page.locator('#understood').click({ timeout: 15_000 });
+  await expect(page.locator('.board-row.lesson')).toHaveCount(0);
+  await waitYourTurn(page);
   await page.getByRole('button', { name: 'Dona’m una pista' }).click();
   await expect(title(page)).toHaveText('Pista 1', { timeout: 20_000 });
 });
@@ -137,13 +146,14 @@ test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Ent
   await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 20_000 });
   await page.getByRole('button', { name: 'No ho sé' }).click();
   await page.getByRole('button', { name: 'Què era millor?' }).click();
-  await expect(page.locator('#rewind')).toBeVisible();
-  await expect(page.locator('#rewind')).toContainText('Tornem enrere');
+  await expect(page.locator('#board-note')).toBeVisible();
+  await expect(page.locator('#board-note')).toContainText('Tornem enrere');
+  await expect(page.locator('.board-row.lesson')).toBeVisible();
   await expect(page.locator('#understood')).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(1500);
   await expect(page.locator('#moves .mv')).toHaveCount(1); // el rival encara no ha mogut
   await page.locator('#understood').click();
-  await expect(page.locator('#rewind')).toBeHidden();
+  await expect(page.locator('#board-note')).toBeHidden();
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
 });
 
