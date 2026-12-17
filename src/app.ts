@@ -93,6 +93,21 @@ typing.checked = storedTyping ? storedTyping === '1' : !matchMedia('(pointer: co
 applyTyping(typing.checked);
 typing.addEventListener('change', () => { localStorage.setItem('escac.typing', typing.checked ? '1' : '0'); applyTyping(typing.checked); });
 
+/* Theme: automatic (follows the device), light or dark. */
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(t: string) {
+  document.documentElement.dataset.theme = t;
+  const dark = t === 'dark' || (t === 'auto' && darkQuery.matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1a221e' : '#1f4a3a');
+}
+const theme = localStorage.getItem('escac.theme') || 'auto';
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="theme"]')) {
+  r.checked = r.value === theme;
+  r.addEventListener('change', () => { localStorage.setItem('escac.theme', r.value); applyTheme(r.value); });
+}
+applyTheme(theme);
+darkQuery.addEventListener('change', () => applyTheme(document.documentElement.dataset.theme ?? 'auto'));
+
 const auto = $<HTMLInputElement>('auto-voice');
 auto.checked = voice.auto;
 document.body.dataset.voice = voice.auto ? '1' : '0';

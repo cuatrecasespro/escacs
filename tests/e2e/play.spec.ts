@@ -219,6 +219,18 @@ test('una sola fletxa ↓: quieta si a sota només hi ha text ja llegit', async 
   await expect(page.locator('#new-msgs')).toBeHidden();
 });
 
+test('mode fosc: es tria al menú i es recorda', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
+  await waitYourTurn(page);
+  await page.locator('#menu-btn').click();
+  await page.getByText('🌙 Fosc').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe('rgb(17, 23, 20)');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {
   await page.goto(fenUrl('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'));
   await waitYourTurn(page);

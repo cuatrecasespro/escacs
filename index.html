@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#1f4a3a">
+    <script>
+      // Theme before the first paint (no flash): auto | light | dark.
+      document.documentElement.dataset.theme = localStorage.getItem('escac.theme') || 'auto';
+    </script>
     <meta name="description" content="Juga partides contra Stockfish amb un entrenador que et fa pensar, en català.">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icon-192.png">
@@ -76,10 +80,16 @@
           <li><i class="sw question"></i><span><strong>Blau · L’entrenador et demana alguna cosa.</strong> Una pregunta, o que moguis (amb ajuda si la vols). Respon triant una opció, tocant el tauler o movent.</span></li>
           <li><i class="sw good"></i><span><strong>Verd · Molt bé.</strong> Has encertat, o una proposta i un pla que et van bé.</span></li>
           <li><i class="sw warn"></i><span><strong>Taronja · Compte.</strong> Una imprecisió, un error o una amenaça del rival.</span></li>
-          <li><i class="sw neutral"></i><span><strong>Beix · Comentari.</strong> Què ha jugat el rival i explicacions.</span></li>
+          <li><i class="sw neutral"></i><span><strong>Neutre · Comentari.</strong> Què ha jugat el rival i explicacions.</span></li>
           <li><i class="sw example"></i><span><strong>Tauler en colors pastel · Exemple.</strong> L’entrenador t’ensenya alguna cosa: no és la partida. Prem «Entès» per tornar-hi.</span></li>
           <li><i class="sw you"></i><span><strong>Verd fosc, a la dreta · Tu.</strong> Les teves jugades i respostes.</span></li>
         </ul>
+        <p class="menu-title">Aspecte</p>
+        <div class="choices three" role="radiogroup" aria-label="Tema">
+          <label><input type="radio" name="theme" value="auto"><span>Automàtic</span></label>
+          <label><input type="radio" name="theme" value="light"><span>☀️ Clar</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>🌙 Fosc</span></label>
+        </div>
         <p class="menu-title">Opcions</p>
         <label class="check"><input type="checkbox" id="typing"><span><strong>Escriure les jugades amb el teclat</strong><br>Mostra un camp sota el tauler per escriure Cf3, e4, 0-0…</span></label>
         <label class="check"><input type="checkbox" id="auto-voice"><span><strong>Llegir els missatges en veu alta</strong><br>Experimental: la veu del dispositiu llegeix cada missatge de l’entrenador.</span></label>
