@@ -76,7 +76,7 @@ body[data-typing="0"] .move-form { display: none; }
 .legend strong { color: var(--ink); }
 .sw { flex: none; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; border: 1px solid rgb(0 0 0 / .08); }
 .sw.question { background: #e6eef8; } .sw.good { background: #e7f1e8; } .sw.warn { background: #fbf0d9; } .sw.neutral { background: #f4efe4; } .sw.you { background: var(--green-2); }
-.sw.example { background: repeating-conic-gradient(#a9c0de 0 25%, #e8eff8 0 50%); background-size: 50% 50%; }
+.sw.example { background: repeating-conic-gradient(#c5d3bf 0 25%, #f8f4ea 0 50%); background-size: 50% 50%; }
 .menu-item:hover { background: var(--green-soft); border-color: var(--green-2); }
 
 /* ---------- layout */
@@ -98,13 +98,13 @@ body[data-typing="0"] .move-form { display: none; }
   padding: 2px 12px; border-radius: 999px; background: #2a5c9e; color: #fff; font-weight: 700; font-size: .92rem;
   box-shadow: 0 4px 14px rgb(0 0 0 / .25); pointer-events: none; text-align: center;
 }
-/* Example board (the coach explains, it is not the real game): same board in pastel blue. */
+/* Example board (the coach explains, it is not the real game): the same board colours, washed out to pastel. */
 .board-row.lesson cg-board {
-  background-color: #e8eff8;
-  background-image: repeating-conic-gradient(#a9c0de 0 25%, #e8eff8 0 50%);
+  background-color: #f8f4ea;
+  background-image: repeating-conic-gradient(#c5d3bf 0 25%, #f8f4ea 0 50%);
 }
 .board-row.lesson .board { box-shadow: 0 0 0 3px #7fa3d1, var(--shadow); }
-.board-row.lesson cg-board square.last-move { background-color: rgb(42 102 176 / .28); }
+.board-row.lesson cg-board square.last-move { background-color: rgb(235 200 80 / .35); }
 .board { width: 100%; aspect-ratio: 1; border-radius: 6px; box-shadow: var(--shadow); }
 .board cg-container, .board cg-board { border-radius: 6px; }
 .board.asking cg-board { cursor: crosshair; }
@@ -145,8 +145,8 @@ cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, trans
 .cg-wrap coords.files coord { flex: 1 1 0; text-align: right; padding-right: 2px; text-transform: lowercase; }
 .cg-wrap coords coord.coord-light { color: #5f7d55 !important; }
 .cg-wrap coords coord.coord-dark { color: #f3ead6 !important; }
-.board-row.lesson .cg-wrap coords coord.coord-light { color: #6f8fbd !important; }
-.board-row.lesson .cg-wrap coords coord.coord-dark { color: #f4f8fd !important; }
+.board-row.lesson .cg-wrap coords coord.coord-light { color: #8ea585 !important; }
+.board-row.lesson .cg-wrap coords coord.coord-dark { color: #6f8a66 !important; }
 
 /* move input */
 .move-form { width: min(100%, calc(100dvh - 250px) + 26px); padding-left: 26px; }
@@ -229,6 +229,8 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 /* «Et toca a tu»: a coach request bubble (blue, like questions). The help inside is small,
    left-aligned and square-ish, so it never looks like the right-aligned answer chips. */
 .actions.turn { display: block; }
+/* A question is waiting: let them answer it (or move); no «Et toca a tu» under the answers. */
+.reply:has(.options:not(:empty)) .actions.turn { display: none; }
 .turn-bubble { max-width: 92%; display: grid; gap: 4px; }
 .turn-sub { font-size: .88rem; color: var(--muted); margin-top: 6px !important; }
 .turn-help { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }

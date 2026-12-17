@@ -83,9 +83,12 @@ test('proposa un pla amb passos explicats', async ({ page }) => {
 test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
+  // Amb una pregunta pendent no surt el bloc «Et toca a tu»: respon o mou.
+  await expect(page.locator('#coach-actions.turn')).toBeHidden();
   await page.getByRole('button', { name: 'No, tot està tranquil' }).click();
   await expect(title(page)).toHaveText('No ben bé. Torna-hi.');
   await page.getByRole('button', { name: 'Sí: la meva dama d’h5 està en perill' }).click();
+  await expect(page.locator('#coach-actions.turn')).toBeVisible();
   await expect(title(page)).toHaveText('Exacte!');
   await expect(page.locator('#chat .msg.you')).toHaveCount(2);
   await type(page, 'Dxe5+');
