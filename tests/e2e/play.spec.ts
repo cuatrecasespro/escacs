@@ -11,6 +11,8 @@ test('partida sencera: jugo, Stockfish respon i l’entrenador valora la jugada'
   await type(page, 'e4');
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 30_000 });
   await waitYourTurn(page);
+  // Una jugada bona també s'explica: què fa i per què t'ajuda.
+  await expect(page.locator('#chat .msg.from-coach', { hasText: 'Per què t’ajuda' }).first()).toBeVisible();
   await expect(page.locator('#moves .mv').first()).toContainText('e4');
   await expect(page.locator('#moves .q').first()).toBeVisible();
   // La partida es conserva si es recarrega la pàgina.
@@ -52,7 +54,7 @@ test('si no recupero una peça, em pregunta què podia capturar', async ({ page 
 test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => {
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3'));
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'Què vol el rival?' }).click();
+  await page.getByRole('button', { name: 'Dedueix el pla del rival' }).click();
   await expect(title(page)).toHaveText('Compte: hi ha una amenaça', { timeout: 20_000 });
   await expect(coach(page)).toContainText('El rival amenaça mat amb Dxf7#');
   await page.getByRole('button', { name: 'Dona’m una pista' }).click();
@@ -62,7 +64,7 @@ test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => 
 test('proposa un pla amb passos explicats', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'Quin és el meu pla?' }).click();
+  await page.getByRole('button', { name: 'Recomana’m un pla' }).click();
   await expect(title(page)).toHaveText(/^El teu pla: /, { timeout: 30_000 });
   await expect(coach(page)).toContainText('Si el rival només esperés, podries fer:');
   await expect(coach(page)).toContainText('1. ');
@@ -121,8 +123,9 @@ test('la conversa va de dalt a baix i es desplaça fins on comença el text nou'
 test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
-  await expect(page.locator('#coach-actions')).toContainText('Ajuda opcional');
-  await expect(page.locator('#coach-actions.optional')).toBeVisible();
+  // «Et toca a tu» i l'ajuda, junts al mateix requadre.
+  await expect(page.locator('#coach-actions.turn .actions-label')).toHaveText('Et toca a tu: mou una peça o demana’m ajuda');
+  await expect(page.locator('#coach-actions.turn button')).toHaveText(['Dona’m una pista', 'Recomana’m un pla', 'Dedueix el pla del rival']);
   await page.locator('#menu-btn').click();
   await expect(page.locator('.legend')).toContainText('Pregunta per a tu');
 });

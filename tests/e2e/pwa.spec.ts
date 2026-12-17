@@ -16,7 +16,7 @@ test('la PWA controla la pàgina i les dependències també sense xarxa',async({
  expect(result[0]).toBe(true);expect(result[1]).toBeGreaterThan(100000);
  // Stockfish funciona sense xarxa: una partida des d'una posició i la resposta del rival.
  await page.goto('./?fen='+encodeURIComponent('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3'));
- await expect(page.locator('#chat .msg.turn:nth-last-child(2)')).toBeVisible({timeout:30_000});
+ await expect(page.locator('#coach-actions.turn')).toBeVisible({timeout:30_000});
  await page.locator('#move-input').fill('g6'); await page.locator('#move-input').press('Enter');
  await expect(page.locator('#moves .mv')).toHaveCount(2,{timeout:30_000});
 });

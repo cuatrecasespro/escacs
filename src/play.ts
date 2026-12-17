@@ -3,7 +3,7 @@
 // (answered with options or on the board) and explains plans.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import {
-  QUALITY, classify, cpOf, evalPhrase, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  QUALITY, classify, cpOf, evalPhrase, explainGood, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
   type Line, type Quality, type Threat,
 } from './analysis';
 import { PIECE, describe, fromSq, hanging, nullMove, other, replay, sanCa } from './chessca';
@@ -12,7 +12,7 @@ import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { dangerQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
-  arrow, board, clearChat, renderMoves, revealBoard, say, setActions, setEval, setPlayers, setToolbar, youSay, yourTurnNote,
+  arrow, board, clearChat, renderMoves, revealBoard, say, setActions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice,
 } from './ui';
 
@@ -133,12 +133,13 @@ function toolbar() {
 /* ----------------------------------------------------------- your turn */
 
 const turnActions = (): Action[] => [
-  { label: 'Quin és el meu pla?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
-  { label: 'Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
   { label: 'Dona’m una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
+  { label: 'Recomana’m un pla', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
+  { label: 'Dedueix el pla del rival', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
 ];
-/** The help buttons are optional: the caption says so, the main thing is to move. */
-const HELP = 'Ajuda opcional, només si la vols. Si no, mou directament.';
+/** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
+const TURN = 'Et toca a tu: mou una peça o demana’m ajuda';
+function turnBox() { if (phase === 'you') setActions(turnActions(), TURN, 'turn'); }
 
 function analyseCurrent() {
   const t = token;
@@ -153,9 +154,8 @@ function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutr
   hint = 0;
   analyseCurrent();
   renderAll(shapes, true);
-  if (msg) say({ ...msg, badge: msg.badge ? { label: QUALITY[msg.badge].label, quality: msg.badge } : undefined, actions: turnActions(), actionsLabel: HELP });
-  else setActions(turnActions(), HELP);
-  yourTurnNote();
+  if (msg) say({ ...msg, badge: msg.badge ? { label: QUALITY[msg.badge].label, quality: msg.badge } : undefined });
+  turnBox();
   save();
   // A safety check before moving, only when something really is in danger and Stockfish agrees it matters.
   const ply = history().length;
@@ -183,7 +183,7 @@ function ask(q: Quiz, then: () => void, keepBoard = false) {
       if (keepBoard) board.annotate([], marks);
       say({ title: 'Exacte!', text: q.answer, tone: 'good', options: [] });
       then();
-      if (keepBoard) yourTurnNote();
+      if (keepBoard) turnBox();
     } else if (++tries < 2) {
       say({ title: 'No ben bé. Torna-hi.', tone: 'question', options: choices() });
     } else {
@@ -191,7 +191,7 @@ function ask(q: Quiz, then: () => void, keepBoard = false) {
       if (keepBoard) board.annotate([], marks);
       say({ title: 'Mira-ho així', text: q.answer, tone: 'warn', options: [] });
       then();
-      if (keepBoard) yourTurnNote();
+      if (keepBoard) turnBox();
     }
   };
   const choices = (): Choice[] => [
@@ -219,15 +219,15 @@ async function giveHint(fromChip = false) {
       : mine.length ? `Compte: ${PIECE[mine[0]!.type][0]} ${fromSq(mine[0]!.square)} pot caure. Protegeix-ho o fes alguna cosa més forta.`
       : 'No hi ha res urgent. Pensa un pla: quina peça fa menys feina, i on estaria millor?';
     say({ title: 'Pista 1', text, tone: 'question', tag: 'Pista' });
-    yourTurnNote();
+    turnBox();
   } else if (hint === 2) {
     board.annotate([], { [move.from]: 'hint' });
     say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'question', tag: 'Pista' });
-    yourTurnNote();
+    turnBox();
   } else {
     board.annotate([arrow(move.from, move.to, 'green')], {});
     say({ title: 'La meva proposta', text: explainBest(fen, best.uci, you), tone: 'good', tag: 'Proposta' });
-    yourTurnNote();
+    turnBox();
   }
 }
 
@@ -239,7 +239,7 @@ async function myPlan() {
 async function myPlanInner() {
   const t = token;
   const fen = game.fen();
-  youSay('Quin és el meu pla?');
+  youSay('Recomana’m un pla');
   say({ title: 'Penso en un pla…', tone: 'thinking', quiet: true });
   const best = (await current!).lines[0];
   if (t !== token) return;
@@ -266,7 +266,7 @@ async function rivalPlan() {
 async function rivalPlanInner() {
   const t = token;
   const fen = game.fen();
-  youSay('Què vol el rival?');
+  youSay('Dedueix el pla del rival');
   const nf = nullMove(fen);
   if (!nf) { say({ title: 'Estàs en escac', text: 'Primer de tot has de sortir de l’escac.', tone: 'warn' }); return; }
   say({ title: 'Miro què faria el rival si tornés a jugar…', tone: 'thinking', quiet: true });
@@ -276,7 +276,7 @@ async function rivalPlanInner() {
   if (threat) {
     board.annotate([arrow(threat.move.from, threat.move.to, 'red')]);
     say({ title: 'Compte: hi ha una amenaça', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn' });
-    yourTurnNote();
+    turnBox();
     return;
   }
   await showPlan(fen, other(you), t);
@@ -286,7 +286,7 @@ async function showPlan(fen: string, side: Color, t: number) {
   say({ title: side === you ? 'Busco un pla per a tu…' : 'Busco el pla del rival…', tone: 'thinking', quiet: true });
   const plan = await findPlan(engines().coach, fen, side, you, live(t));
   if (t !== token || game.fen() !== fen) return;
-  if (!plan) { say({ title: 'No he trobat cap pla clar', text: 'Millora la peça que fa menys feina i vigila les amenaces.', tone: 'neutral' }); yourTurnNote(); return; }
+  if (!plan) { say({ title: 'No he trobat cap pla clar', text: 'Millora la peça que fa menys feina i vigila les amenaces.', tone: 'neutral' }); turnBox(); return; }
   const colours = side === you ? (['green', 'blue', 'yellow', 'yellow'] as const) : (['red', 'yellow', 'yellow', 'yellow'] as const);
   board.annotate(plan.steps.map((s, i) => arrow(s.move.from, s.move.to, colours[i]!)));
   say({
@@ -295,7 +295,7 @@ async function showPlan(fen: string, side: Color, t: number) {
     tone: side === you ? 'good' : 'warn',
     tag: side === you ? 'El teu pla' : undefined,
   });
-  yourTurnNote();
+  turnBox();
 }
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -361,7 +361,16 @@ async function userMove(move: Move) {
     best: 'Molt bé! És la millor jugada.', excellent: 'Molt bona jugada.', good: 'Bona jugada.',
     inaccuracy: '', mistake: 'Aquesta jugada et costa avantatge.', blunder: 'Aquesta jugada et pot sortir cara.',
   };
-  say({ title: praise[q], text: isSlip(q) ? explainRefutation(game.fen(), played.uci.slice(1), you) : why ? `${sanCa(move.san)}: ${lower(why)}` : undefined, badge, tone: isSlip(q) ? 'warn' : 'good' });
+  if (isSlip(q)) {
+    say({ title: praise[q], text: explainRefutation(game.fen(), played.uci.slice(1), you), badge, tone: 'warn' });
+  } else {
+    // Why it is good: what it does, the rival threat it stops, and the idea to reuse.
+    const threatBefore = nullMove(before);
+    const th = threatBefore ? explainThreat(threatBefore, (await engines().coach.search(threatBefore, { movetime: 400 })).lines[0]?.uci ?? [], you) : null;
+    if (t !== token) return;
+    const stopped = th ? prevented(th, game.fen()) : null;
+    say({ title: praise[q], text: explainGood(before, played.uci, you, stopped), badge, tone: 'good' });
+  }
   await rivalMove();
 }
 

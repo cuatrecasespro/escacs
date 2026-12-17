@@ -118,16 +118,6 @@ function post(el: HTMLElement, notify = true) {
   if (notify) $('new-msgs').hidden = false;
 }
 
-/** The turn passes to the learner: say so in the conversation (once). */
-export function yourTurnNote(text = 'Et toca a tu: mou una peça.') {
-  const last = $('coach-reply').previousElementSibling;
-  if (last?.classList.contains('turn')) return;
-  const n = document.createElement('div');
-  n.className = 'msg turn';
-  n.textContent = text;
-  post(n, false);
-}
-
 const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte' };
 
 /** Coach message, added at the end of the conversation. Thinking messages show as a typing line instead. */
@@ -243,10 +233,11 @@ export function setOptions(options: Choice[]) {
   }));
 }
 
-/** Command buttons under the conversation. `label` names the group (e.g. optional help). */
-export function setActions(actions: Action[], label?: string) {
+/** Command buttons under the conversation. `label` heads the group; `variant` 'turn' = the «Et toca a tu» box. */
+export function setActions(actions: Action[], label?: string, variant?: 'turn') {
   const host = $('coach-actions');
-  host.classList.toggle('optional', !!label);
+  host.classList.toggle('labelled', !!label);
+  host.classList.toggle('turn', variant === 'turn');
   const items: HTMLElement[] = actions.map((a) => button(a.label, a.run, a.kind ?? 'secondary', a.id));
   if (label && actions.length) {
     const cap = document.createElement('span');

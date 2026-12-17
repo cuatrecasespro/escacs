@@ -9,7 +9,7 @@ export async function type(page: Page, text: string) {
 }
 
 export async function waitYourTurn(page: Page, timeout = 30_000) {
-  await expect(page.locator('#chat .msg.turn:nth-last-child(2)')).toBeVisible({ timeout });
+  await expect(page.locator('#coach-actions.turn')).toBeVisible({ timeout });
 }
 
 export const fenUrl = (fen: string) => `./?fen=${encodeURIComponent(fen)}`;

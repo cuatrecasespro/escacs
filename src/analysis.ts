@@ -2,7 +2,7 @@
 // concrete engine line replayed with chess.js; nothing is invented.
 import { Chess, type Color, type Move } from 'chess.js';
 import { PIECE, VALUE, describe, lineSan, material, replay, sanCa } from './chessca';
-import { reasonText, reasons } from './position';
+import { reasonText, reasons, type ReasonKind } from './position';
 
 export interface Score { cp?: number; mate?: number }
 export interface Line { multipv: number; depth: number; score: Score; uci: string[] }
@@ -200,3 +200,49 @@ export const legalDests = (fen: string) => {
   for (const m of new Chess(fen).moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
   return dests;
 };
+/** Why a kind of move helps, as a lasting idea the learner can reuse. */
+const PRINCIPLE: Partial<Record<ReasonKind, string>> = {
+  castle: 'Amb el rei a recer pots pensar en el teu joc sense ensurts, i la torre entra en joc.',
+  develop: 'Cada peça que treus és una peça més que juga: qui desenvolupa abans té més opcions.',
+  attack: 'Atacar obliga el rival a defensar-se, i així ets tu qui marca el ritme.',
+  escape: 'El primer de tot, a cada jugada, és no deixar peces penjades.',
+  defend: 'El primer de tot, a cada jugada, és no deixar peces penjades.',
+  prepare: 'Pensar una jugada més enllà és el que converteix una bona posició en un guany.',
+  outpost: 'Una peça en una casella d’on no la poden fer fora treballa tota la partida.',
+  seventh: 'A la setena fila la torre ataca peons i tanca el rei rival.',
+  file: 'Les torres i la dama són fortes a les columnes obertes: hi poden entrar al camp rival.',
+  passed: 'Un peó passat és una amenaça constant de coronar: el rival haurà de vigilar-lo sempre.',
+  centre: 'Qui domina el centre mou les peces amb més llibertat cap a qualsevol banda.',
+  line: 'Les peces actives, que controlen moltes caselles, valen més que les passives.',
+  king: 'Com més peces a prop del rei rival, més opcions d’atac.',
+};
+
+/**
+ * Why a good move is good, grounded in the engine line it starts:
+ * what it does (rules), what it stops (the rival's threat), where the line
+ * goes (material, mate) and the idea behind it, to reuse in other games.
+ * `stopped` is a rival threat from before the move that no longer works after it.
+ */
+export function explainGood(fen: string, pv: string[], you: Color, stopped?: Move | null): string[] {
+  const moves = replay(fen, pv.slice(0, 8));
+  const move = moves[0];
+  if (!move) return [];
+  const list = reasons(move, { you, next: nextOwn(moves) });
+  const why = reasonText(list, 2);
+  const out: string[] = [];
+  out.push(why ? `${sanCa(move.san)}: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : `${describe(move)}`);
+  if (stopped) out.push(`A més, evita ${sanCa(stopped.san)}, que el rival tenia preparat.`);
+  const mateAt = moves.findIndex((m) => m.san.endsWith('#'));
+  const gain = materialSwing(fen, moves, 4, you);
+  if (mateAt >= 0 && mateAt <= 6 && moves[mateAt]!.color === you) out.push(`Porta a mat: ${lineSan(moves.slice(0, mateAt + 1))}.`);
+  else if (gain >= 2) out.push(`Guanya material: ${lineSan(moves.slice(0, 4))}.`);
+  else if (move.captured && gain >= 0 && gain < 2) out.push('És un canvi igualat: no perds res i la posició queda bé.');
+  const top = list.find((r) => r.kind !== 'weak' && PRINCIPLE[r.kind]);
+  if (stopped) out.push('Per què t’ajuda: abans de seguir el teu pla, mira sempre què vol fer el rival.');
+  else if (top) out.push(`Per què t’ajuda: ${PRINCIPLE[top.kind]!.charAt(0).toLowerCase()}${PRINCIPLE[top.kind]!.slice(1)}`);
+  else if (out.length < 2) {
+    if (moves.length > 1) out.push(`Manté la posició sòlida. Una continuació possible: ${lineSan(moves.slice(0, 4))}.`);
+    out.push('Per què t’ajuda: no totes les bones jugades fan coses espectaculars; millorar sense crear debilitats també és jugar bé.');
+  }
+  return out.slice(0, 3);
+}

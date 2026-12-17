@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, it, expect } from 'vitest';
-import { classify, judgeMove, cpOf, evalPhrase, explainBest, explainRefutation, explainThreat, winPercent } from '../src/analysis';
+import { classify, explainGood, judgeMove, cpOf, evalPhrase, explainBest, explainRefutation, explainThreat, winPercent } from '../src/analysis';
 
 describe('valoració', () => {
   it('converteix mats en valors extrems ordenats', () => {
@@ -60,5 +60,25 @@ describe('explicacions basades en variants', () => {
     expect(threat?.kind).toBe('mate');
     expect(threat?.move.to).toBe('f7');
     expect(explainThreat(nullFen, ['a2a3'])).toBeNull();
+  });
+});
+
+describe('per què una jugada és bona', () => {
+  it('justifica el desenvolupament i en dona la idea', () => {
+    const text = explainGood('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', ['g1f3', 'b8c6'], 'w');
+    expect(text[0]).toMatch(/^Cf3: /);
+    expect(text.join(' ')).toMatch(/Per què t’ajuda: /);
+  });
+  it('diu quina amenaça evita', () => {
+    const fen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
+    const threat = new Chess(fen.replace(' b ', ' w ')).move('Qxf7#');
+    const text = explainGood(fen, ['g7g6', 'h5f3'], 'b', threat);
+    expect(text.join(' ')).toContain('evita Dxf7#');
+    expect(text.join(' ')).toContain('mira sempre què vol fer el rival');
+  });
+  it('sempre dona alguna raó, fins i tot per a una jugada tranquil·la', () => {
+    const text = explainGood('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', ['e1d1', 'e8d8'], 'w');
+    expect(text.length).toBeGreaterThanOrEqual(2);
+    expect(text.join(' ')).toMatch(/Per què t’ajuda/);
   });
 });
