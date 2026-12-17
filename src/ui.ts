@@ -363,6 +363,7 @@ class Board {
   constructor(el: HTMLElement) {
     this.cg = Chessground(el, {
       coordinates: true,
+      ranksPosition: 'left',
       animation: { enabled: true, duration: 180 },
       premovable: { enabled: false },
       drawable: { enabled: true, eraseOnMovablePieceClick: true },

@@ -107,8 +107,6 @@ body[data-typing="0"] .move-form { display: none; }
 .board-row.lesson cg-board square.last-move { background-color: rgb(42 102 176 / .28); }
 .board { width: 100%; aspect-ratio: 1; border-radius: 6px; box-shadow: var(--shadow); }
 .board cg-container, .board cg-board { border-radius: 6px; }
-.board-row { padding-bottom: 20px; }
-.evalbar { margin-bottom: 20px; }
 .board.asking cg-board { cursor: crosshair; }
 .player { width: min(100%, calc(100dvh - 250px) + 26px); padding-left: 26px; font-weight: 600; color: var(--muted); min-height: 1.5em; }
 
@@ -138,13 +136,17 @@ cg-board square.selected { background-color: rgb(44 106 82 / .45); }
 cg-board square.move-dest { background: radial-gradient(rgb(31 74 58 / .45) 21%, transparent 22%); }
 cg-board square.move-dest:hover { background: rgb(31 74 58 / .25); }
 cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, transparent 79%, rgb(31 74 58 / .4) 80%); }
-.cg-wrap coords { font-size: clamp(10px, 1.5vw, 13px); font-weight: 700; }
-.cg-wrap coords.ranks { left: 3px; }
-/* Chessground offsets file letters by 24px (between two squares). Put them just under the board,
-   centred on each column, where no piece can cover them. */
-.cg-wrap coords.files { left: 0; bottom: -19px; height: 18px; line-height: 18px; opacity: 1; }
-.cg-wrap coords.files coord { flex: 1 1 0; text-align: center; padding: 0; color: var(--muted) !important; text-shadow: none; text-transform: lowercase; }
-.cg-wrap coords coord { color: #263a22 !important; text-shadow: 0 0 2px #fff, 0 0 3px #fff; opacity: .9; }
+/* Coordinates inside the board, in the corners (like chess.com): numbers top-left of the
+   left column, letters bottom-right of the bottom row, in the opposite colour of each square. */
+.cg-wrap coords { font-size: clamp(11.5px, 3.1vw, 14px); font-weight: 800; opacity: 1; z-index: 3; font-family: var(--font); }
+.cg-wrap coords coord { text-shadow: none; }
+.cg-wrap coords.ranks.left { left: 2px; align-items: flex-start; }
+.cg-wrap coords.files { left: 0; bottom: 0; height: auto; line-height: 1.15; }
+.cg-wrap coords.files coord { flex: 1 1 0; text-align: right; padding-right: 2px; text-transform: lowercase; }
+.cg-wrap coords coord.coord-light { color: #5f7d55 !important; }
+.cg-wrap coords coord.coord-dark { color: #f3ead6 !important; }
+.board-row.lesson .cg-wrap coords coord.coord-light { color: #6f8fbd !important; }
+.board-row.lesson .cg-wrap coords coord.coord-dark { color: #f4f8fd !important; }
 
 /* move input */
 .move-form { width: min(100%, calc(100dvh - 250px) + 26px); padding-left: 26px; }
