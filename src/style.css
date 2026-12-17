@@ -199,13 +199,13 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 .reply:has(.options:empty):has(#coach-extra:empty):has(.actions:empty) { display: none; }
 .new-msgs {
   position: fixed; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30;
-  width: 50px; height: 50px; padding: 0; border-radius: 50%; border: 0;
-  background: var(--green); color: #fff; font-size: 1.4rem; font-weight: 700; line-height: 1;
-  box-shadow: 0 6px 20px rgb(0 0 0 / .25); opacity: .92;
+  width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0;
+  background: var(--green); color: #fff; font-size: 1rem; font-weight: 700; line-height: 1;
+  box-shadow: 0 3px 10px rgb(0 0 0 / .22); opacity: .85;
 }
 /* Bouncing = something below is still unread. Still = only text you already read. */
 .new-msgs.bounce { opacity: 1; animation: nudge 1.2s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translateY(5px); } }
+@keyframes nudge { 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .new-msgs.bounce { animation: none; } }
 .options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .options:empty { display: none; }
