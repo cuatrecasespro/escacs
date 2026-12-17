@@ -127,7 +127,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await expect(page.locator('#coach-actions.turn .actions-label')).toHaveText('Mou una peça o demana’m ajuda');
   await expect(page.locator('#coach-actions.turn button')).toHaveText(['Dona’m una pista', 'Recomana’m un pla', 'Dedueix el pla del rival']);
   await page.locator('#menu-btn').click();
-  await expect(page.locator('.legend')).toContainText('Pregunta per a tu');
+  await expect(page.locator('.legend')).toContainText('L’entrenador et demana alguna cosa');
 });
 
 test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Entès»', async ({ page }) => {
