@@ -140,7 +140,7 @@ const turnActions = (): Action[] => [
   { label: 'Dedueix el pla del rival', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
 ];
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
-const TURN = 'Et toca a tu: mou una peça o demana’m ajuda';
+const TURN = 'Mou una peça o demana’m ajuda';
 function turnBox() { if (phase === 'you') setActions(turnActions(), TURN, 'turn'); }
 
 function analyseCurrent() {
