@@ -64,22 +64,32 @@ describe('explicacions basades en variants', () => {
 });
 
 describe('per què una jugada és bona', () => {
-  it('justifica el desenvolupament i en dona la idea', () => {
+  const generic = /no totes les bones jugades|Manté la posició sòlida|marca el ritme\.$/;
+  it('justifica el desenvolupament amb el cas concret', () => {
     const text = explainGood('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', ['g1f3', 'b8c6'], 'w');
-    expect(text[0]).toMatch(/^Cf3: /);
-    expect(text.join(' ')).toMatch(/Per què t’ajuda: /);
+    expect(text[0]).toMatch(/^Cf3: ataca el peó d’e5/);
+    expect(text.join(' ')).toContain('Per què t’ajuda: ara el rival ha de gastar la jugada salvant el peó d’e5 del rival');
   });
-  it('diu quina amenaça evita', () => {
+  it('diu quina amenaça concreta evita', () => {
     const fen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
     const threat = new Chess(fen.replace(' b ', ' w ')).move('Qxf7#');
     const text = explainGood(fen, ['g7g6', 'h5f3'], 'b', threat);
-    expect(text.join(' ')).toContain('evita Dxf7#');
-    expect(text.join(' ')).toContain('mira sempre què vol fer el rival');
+    expect(text.join(' ')).toContain('el rival tenia preparat Dxf7#, que era escac i mat');
   });
-  it('sempre dona alguna raó, fins i tot per a una jugada tranquil·la', () => {
-    const text = explainGood('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', ['e1d1', 'e8d8'], 'w');
-    expect(text.length).toBeGreaterThanOrEqual(2);
-    expect(text.join(' ')).toMatch(/Per què t’ajuda/);
+  it('una jugada de rei tranquil·la s’explica amb fets d’aquesta posició, no amb frases generals', () => {
+    // Rei blanc a h4 a la vora, torre negra a la columna g: Rg3 guanya espai i s’acosta als peons.
+    const fen = '6r1/5k2/8/5p2/5P1K/8/6P1/8 w - - 0 40';
+    for (const pv of [['h4h3', 'g8g4'], ['h4h5', 'g8g4', 'h5h6']]) {
+      const text = explainGood(fen, pv, 'w');
+      expect(text.length).toBeGreaterThanOrEqual(2);
+      expect(text.join(' ')).not.toMatch(generic);
+    }
+  });
+  it('compara amb una altra jugada de la mateixa peça que hauria estat un error', () => {
+    const fen = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+    const text = explainGood(fen, ['d1d8'], 'w', null, ['d1d2', 'g8f8']);
+    expect(text.join(' ')).toContain('Per què aquesta i no Td2: Td2 deixava escapar el mat.');
+    expect(text[0]).toBe('Td8#: escac i mat.');
   });
 });
 

@@ -1,8 +1,8 @@
 // Turns Stockfish numbers into a coach's judgement. Every sentence is backed by a
 // concrete engine line replayed with chess.js; nothing is invented.
-import { Chess, type Color, type Move } from 'chess.js';
-import { PIECE, VALUE, describe, lineSan, material, replay, sanCa } from './chessca';
-import { reasonText, reasons, ref, type ReasonKind } from './position';
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
+import { PIECE, VALUE, describe, fromSq, lineSan, material, replay, sanCa } from './chessca';
+import { controls, reasonText, reasons, ref, structure, undeveloped, type Reason } from './position';
 
 export interface Score { cp?: number; mate?: number }
 export interface Line { multipv: number; depth: number; score: Score; uci: string[] }
@@ -200,51 +200,188 @@ export const legalDests = (fen: string) => {
   for (const m of new Chess(fen).moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
   return dests;
 };
-/** Why a kind of move helps, as a lasting idea the learner can reuse. */
-const PRINCIPLE: Partial<Record<ReasonKind, string>> = {
-  castle: 'Amb el rei a recer pots pensar en el teu joc sense ensurts, i la torre entra en joc.',
-  develop: 'Cada peça que treus és una peça més que juga: qui desenvolupa abans té més opcions.',
-  attack: 'Atacar obliga el rival a defensar-se, i així ets tu qui marca el ritme.',
-  escape: 'El primer de tot, a cada jugada, és no deixar peces penjades.',
-  defend: 'El primer de tot, a cada jugada, és no deixar peces penjades.',
-  prepare: 'Pensar una jugada més enllà és el que converteix una bona posició en un guany.',
-  outpost: 'Una peça en una casella d’on no la poden fer fora treballa tota la partida.',
-  seventh: 'A la setena fila la torre ataca peons i tanca el rei rival.',
-  file: 'Les torres i la dama són fortes a les columnes obertes: hi poden entrar al camp rival.',
-  passed: 'Un peó passat és una amenaça constant de coronar: el rival haurà de vigilar-lo sempre.',
-  centre: 'Qui domina el centre mou les peces amb més llibertat cap a qualsevol banda.',
-  line: 'Les peces actives, que controlen moltes caselles, valen més que les passives.',
-  king: 'Com més peces a prop del rei rival, més opcions d’atac.',
-};
+/* ------------------------------------------------- why a good move is good */
+
+const FILES = 'abcdefgh';
+const fileIx = (sq: string) => sq.charCodeAt(0) - 97;
+const rankIx = (sq: string) => Number(sq[1]);
+const dist = (a: string, b: string) => Math.max(Math.abs(fileIx(a) - fileIx(b)), Math.abs(rankIx(a) - rankIx(b)));
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} i ${xs.at(-1)}`);
+const all = (b: Chess) => b.board().flat().filter(Boolean) as { square: Square; type: PieceSymbol; color: Color }[];
+
+/** Squares around the king where it could stand: not own pieces, not attacked. */
+function kingRoom(b: Chess, king: Square, c: Color): Square[] {
+  const them = c === 'w' ? 'b' : 'w';
+  const out: Square[] = [];
+  for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) {
+    if (!df && !dr) continue;
+    const f = fileIx(king) + df, r = rankIx(king) + dr;
+    if (f < 0 || f > 7 || r < 1 || r > 8) continue;
+    const sq = `${FILES[f]}${r}` as Square;
+    const p = b.get(sq);
+    if (p && p.color === c) continue;
+    // Look at the square as if the king were already there (it no longer shields it).
+    const probe = new Chess(b.fen());
+    probe.remove(king);
+    if (probe.attackers(sq, them).length === 0) out.push(sq);
+  }
+  return out;
+}
+
+/** An enemy rook/bishop/queen that sees the king along a line (with at most one piece in between). */
+function lineOnKing(b: Chess, king: Square, c: Color) {
+  for (const p of all(b)) {
+    if (p.color === c || !'rbq'.includes(p.type)) continue;
+    const df = Math.sign(fileIx(king) - fileIx(p.square)), dr = Math.sign(rankIx(king) - rankIx(p.square));
+    const straight = df === 0 || dr === 0, diag = Math.abs(fileIx(king) - fileIx(p.square)) === Math.abs(rankIx(king) - rankIx(p.square));
+    if (!(straight && 'rq'.includes(p.type)) && !(diag && 'bq'.includes(p.type))) continue;
+    if (!straight && !diag) continue;
+    let blockers = 0;
+    for (let f = fileIx(p.square) + df, r = rankIx(p.square) + dr; `${FILES[f]}${r}` !== king; f += df, r += dr) if (b.get(`${FILES[f]}${r}` as Square)) blockers++;
+    if (blockers <= 1) return { piece: p, kind: df === 0 ? 'columna' : dr === 0 ? 'fila' : 'diagonal' };
+  }
+  return null;
+}
+
+/** Concrete facts about a move that the rule reasons don't cover (quiet king and piece moves). */
+function moveFacts(move: Move, you: Color): string[] {
+  const before = new Chess(move.before), after = new Chess(move.after);
+  const c = move.color, them = c === 'w' ? 'b' : 'w';
+  const out: string[] = [];
+  if (move.piece === 'k') {
+    const line = lineOnKing(before, move.from as Square, c);
+    if (line && !lineOnKing(after, move.to as Square, c))
+      out.push(`Treu el rei de la ${line.kind} ${line.kind === 'diagonal' ? '' : `${line.kind === 'columna' ? move.from[0] : move.from[1]} `}on ${ref(line.piece.type, line.piece.square, them, you)} li podia fer escacs.`.replace('  ', ' '));
+    const was = kingRoom(before, move.from as Square, c).length, now = kingRoom(after, move.to as Square, c).length;
+    if (now > was) out.push(`A ${move.to} el rei té ${now} caselles lliures al voltant (a ${move.from} en tenia ${was}): és molt més difícil atrapar-lo amb escacs o fer-li mat.`);
+    const heavy = all(after).filter((p) => p.type === 'q').length === 0 || all(after).filter((p) => p.type !== 'p' && p.type !== 'k').length <= 4;
+    if (heavy) {
+      const targets = all(after).filter((p) => p.type === 'p' && (p.color === them || structure(after, c).passed.includes(p.square)));
+      const nearer = targets.filter((p) => dist(move.to, p.square) < dist(move.from, p.square)).sort((x, y) => dist(move.to, x.square) - dist(move.to, y.square))[0];
+      if (nearer) out.push(nearer.color === them
+        ? `Al final de partida el rei és una peça més: s’acosta al peó ${fromSq(nearer.square)} del rival, que pot acabar guanyant.`
+        : `Al final de partida el rei és una peça més: s’acosta al teu peó passat ${fromSq(nearer.square)} per acompanyar-lo fins a coronar.`);
+      else if (dist(move.to, 'e4') + dist(move.to, 'd5') < dist(move.from, 'e4') + dist(move.from, 'd5')) out.push('Al final de partida el rei és una peça més: s’apropa al centre, des d’on arriba a tot arreu.');
+    }
+    return out;
+  }
+  if (move.piece !== 'p') {
+    const targets = all(after).filter((p) => p.color === them && p.type !== 'k' && after.attackers(p.square, c).includes(move.to as Square) && !before.attackers(p.square, c).includes(move.from as Square));
+    if (targets[0]) out.push(`Des de ${move.to} pressiona ${ref(targets[0].type, targets[0].square, them, you)}.`);
+    const gain = controls(after, move.to as Square).length - controls(before, move.from as Square).length;
+    if (gain > 0) out.push(`${PIECE[move.piece][0].replace(/^./, (x) => x.toUpperCase())} passa de controlar ${controls(before, move.from as Square).length} caselles a ${controls(after, move.to as Square).length}.`);
+  } else {
+    const ctrl = controls(after, move.to as Square);
+    const pieces = ctrl.filter((sq) => after.get(sq)?.color === them).map((sq) => ref(after.get(sq)!.type, sq, them, you));
+    if (pieces.length) out.push(`El peó ara toca ${list(pieces)}.`);
+    else if (ctrl.length) out.push(`El peó ${fromSq(move.to)} pren les caselles ${list(ctrl)} a les peces del rival.`);
+  }
+  return out;
+}
+
+/** «Per què t’ajuda», tied to this position (squares, pieces, counts), never a general maxim. */
+function whyHere(r: Reason, move: Move, you: Color): string | null {
+  const after = new Chess(move.after), c = move.color, them = c === 'w' ? 'b' : 'w';
+  const sq = r.squares[0];
+  switch (r.kind) {
+    case 'attack': { const p = sq && after.get(sq); return p ? `ara el rival ha de gastar la jugada salvant ${ref(p.type, sq!, them, you)}, i ets tu qui decideix el ritme.` : null; }
+    case 'escape': case 'defend': { const p = sq && after.get(sq); return p ? `${ref(p.type, sq!, c, you)} ja no es pot perdre, i pots pensar en el teu pla.` : null; }
+    case 'castle': {
+      const k = move.to;
+      const shield = all(after).filter((p) => p.type === 'p' && p.color === c && Math.abs(fileIx(p.square) - fileIx(k)) <= 1 && Math.abs(rankIx(p.square) - rankIx(k)) <= 2).map((p) => p.square);
+      return shield.length ? `el rei a ${k} queda darrere els peons ${list(shield)}, i la torre ja pot sortir cap al centre.` : `el rei ja no és al centre, on les columnes s’obren, i la torre entra en joc.`;
+    }
+    case 'develop': {
+      const mine = 4 - undeveloped(after, c).filter((s) => 'nb'.includes(after.get(s)?.type ?? '')).length;
+      const theirs = 4 - undeveloped(after, them).filter((s) => 'nb'.includes(after.get(s)?.type ?? '')).length;
+      const n = (k: number) => (k === 1 ? '1 peça menor' : `${k} peces menors`);
+      return mine > theirs ? `ja tens ${n(mine)} en joc i el rival ${theirs}: si hi ha lluita, tu hi arribes amb més peces.` : mine >= 3 ? `ja tens ${n(mine)} en joc: falta poc per enrocar i connectar les torres.` : `ja tens ${n(mine)} en joc; com més peces fora, abans podràs enrocar.`;
+    }
+    case 'centre': { const ctrl = controls(after, move.to as Square).filter((s) => 'cdef'.includes(s[0]) && '3456'.includes(s[1])); return ctrl.length ? `des de ${move.to} controles ${list(ctrl)}, caselles on el rival voldria posar les peces.` : null; }
+    case 'file': {
+      let far = move.to; const f = move.to[0]; const dir = c === 'w' ? 1 : -1;
+      for (let rk = rankIx(move.to) + dir; rk >= 1 && rk <= 8; rk += dir) { const s = `${f}${rk}` as Square; const p = after.get(s); far = s; if (p) break; }
+      return `per la columna ${f} pot arribar fins a ${far}, ja dins el camp del rival.`;
+    }
+    case 'seventh': { const pawns = all(after).filter((p) => p.type === 'p' && p.color === them && p.square[1] === move.to[1]).map((p) => p.square); return pawns.length ? `des de ${move.to} ataca els peons ${list(pawns)}, que el rival haurà de defensar.` : `tanca el rei del rival a la darrera fila.`; }
+    case 'outpost': return `cap peó del rival no el pot fer fora de ${move.to}: hi pot quedar fins al final.`;
+    case 'passed': return sq ? `cap peó del rival no pot aturar el de ${sq}: el rival haurà de dedicar-hi una peça.` : null;
+    case 'line': return sq ? `${PIECE[after.get(sq)?.type ?? 'b'][0]} ${fromSq(sq)} ara controla ${controls(after, sq).length} caselles.` : null;
+    case 'king': return 'cada peça que afegeixes a l’atac obliga el rival a defensar el rei en lloc de jugar.';
+    default: return null;
+  }
+}
 
 /**
- * Why a good move is good, grounded in the engine line it starts:
- * what it does (rules), what it stops (the rival's threat), where the line
- * goes (material, mate) and the idea behind it, to reuse in other games.
- * `stopped` is a rival threat from before the move that no longer works after it.
+ * Why a good move is good, all from this position and the engine lines:
+ * what it does, the rival threat it stops, why not another natural move
+ * (`alt`: an engine line starting with a worse move of the same piece),
+ * how the rival's best reply is met, and what it gains here.
  */
-export function explainGood(fen: string, pv: string[], you: Color, stopped?: Move | null): string[] {
+export interface Alternatives { worse?: string[]; equal?: string[] }
+export function explainGood(fen: string, pv: string[], you: Color, stopped?: Move | null, alts: Alternatives | string[] = {}): string[] {
+  const { worse: alt, equal = [] } = Array.isArray(alts) ? { worse: alts } : alts;
   const moves = replay(fen, pv.slice(0, 8));
   const move = moves[0];
   if (!move) return [];
-  const list = reasons(move, { you, next: nextOwn(moves) });
-  const why = reasonText(list, 2);
+  const reasonsList = move.san.endsWith('#') ? [] : reasons(move, { you, next: nextOwn(moves) });
+  const why = reasonText(reasonsList, 2);
+  const facts = moveFacts(move, you);
   const out: string[] = [];
-  out.push(why ? `${sanCa(move.san)}: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : `${describe(move)}`);
-  if (stopped) out.push(`A més, evita ${sanCa(stopped.san)}, que el rival tenia preparat.`);
+  out.push(move.san.endsWith('#') ? `${sanCa(move.san)}: escac i mat.` : why ? `${sanCa(move.san)}: ${lowerFirst(why)}` : facts.length ? `${sanCa(move.san)}: ${lowerFirst(facts.shift()!)}` : describe(move));
+  if (!why && facts.length) out.push(facts.shift()!);
+
   const mateAt = moves.findIndex((m) => m.san.endsWith('#'));
   const gain = materialSwing(fen, moves, 4, you);
-  if (mateAt >= 0 && mateAt <= 6 && moves[mateAt]!.color === you) out.push(`Porta a mat: ${lineSan(moves.slice(0, mateAt + 1))}.`);
+  if (move.san.endsWith('#')) { /* already said */ }
+  else if (mateAt > 0 && mateAt <= 6 && moves[mateAt]!.color === you) out.push(`Porta a mat: ${lineSan(moves.slice(0, mateAt + 1))}.`);
   else if (gain >= 2) out.push(`Guanya material: ${lineSan(moves.slice(0, 4))}.`);
-  else if (move.captured && gain >= 0 && gain < 2) out.push('És un canvi igualat: no perds res i la posició queda bé.');
-  const top = list.find((r) => r.kind !== 'weak' && PRINCIPLE[r.kind]);
-  if (stopped) out.push('Per què t’ajuda: abans de seguir el teu pla, mira sempre què vol fer el rival.');
-  else if (top) out.push(`Per què t’ajuda: ${PRINCIPLE[top.kind]!.charAt(0).toLowerCase()}${PRINCIPLE[top.kind]!.slice(1)}`);
-  else if (out.length < 2) {
-    if (moves.length > 1) out.push(`Manté la posició sòlida. Una continuació possible: ${lineSan(moves.slice(0, 4))}.`);
-    out.push('Per què t’ajuda: no totes les bones jugades fan coses espectaculars; millorar sense crear debilitats també és jugar bé.');
+  else if (move.captured && gain >= 0 && gain < 2) out.push('És un canvi igualat: no perds res.');
+
+  if (stopped) {
+    const what = stopped.san.endsWith('#') ? ', que era escac i mat' : stopped.captured ? `, que capturava ${ref(stopped.captured, stopped.to, you, you)}` : '';
+    out.push(`Per què t’ajuda: el rival tenia preparat ${sanCa(stopped.san)}${what}, i després de ${sanCa(move.san)} ja no funciona.`);
+  } else {
+    const altMoves = alt ? replay(fen, alt.slice(0, 8)) : [];
+    const top = reasonsList.find((r) => r.kind !== 'weak' && whyHere(r, move, you));
+    const altText = altMoves[0] ? whyNotAlt(fen, moves, altMoves, you) : null;
+    if (altText) out.push(`Per què aquesta i no ${sanCa(altMoves[0]!.san)}: ${altText}`);
+    else if (top) out.push(`Per què t’ajuda: ${whyHere(top, move, you)}`);
   }
-  return out.slice(0, 3);
+  // How the rival's best answer is met.
+  const [, reply, answer] = moves;
+  if (out.length < 4 && reply && answer && (reply.san.endsWith('+') || reply.captured)) {
+    const met = reply.san.endsWith('+') ? (answer.piece === 'k' ? `el rei va a ${answer.to} i queda a recer` : `respons ${sanCa(answer.san)} i l’escac s’acaba`)
+      : answer.captured && answer.to === reply.to ? `recuperes amb ${sanCa(answer.san)}` : `respons ${sanCa(answer.san)}`;
+    out.push(`Si el rival respon ${sanCa(reply.san)}, ${met}.`);
+  }
+  if (out.length < 2 && facts[0]) out.push(facts[0]);
+  // Several moves were as good: say so with their names rather than inventing a reason.
+  if (out.length < 3 && !stopped && !alt && equal.length && !reasonsList.length) {
+    const eq = equal.map((u) => replay(fen, [u])[0]).filter(Boolean).map((m) => sanCa(m!.san)).slice(0, 3);
+    if (eq.length) out.push(`Aquí ${list(eq)} eren igual de bones: no hi havia res urgent, i ${sanCa(move.san)} no fa malbé res.`);
+  }
+  // Still only «what it does»: say where the engine line goes next, concretely.
+  if (out.length < 2 && reply && answer) {
+    const idea = reasonText(reasons(answer, { you }), 1);
+    out.push(`El rival segurament respondrà ${sanCa(reply.san)}, i aleshores ${sanCa(answer.san)}${idea ? `: ${lowerFirst(idea)}` : '.'}`);
+  }
+  return out.slice(0, 4);
+}
+
+/** Why the alternative was worse, only when it can be said concretely (mate, material). */
+function whyNotAlt(fen: string, moves: Move[], altMoves: Move[], you: Color): string | null {
+  const alt = altMoves[0]!;
+  const mates = (ms: Move[]) => { const i = ms.findIndex((m) => m.san.endsWith('#')); return i >= 0 && i <= 6 ? ms[i]!.color : null; };
+  if (mates(moves) === you && mates(altMoves) !== you) return `${sanCa(alt.san)} deixava escapar el mat.`;
+  if (mates(altMoves.slice(1)) && mates(altMoves.slice(1)) !== you) return lowerFirst(explainRefutation(alt.after, altMoves.slice(1).map((m) => m.lan), you));
+  const lost = materialSwing(fen, moves, 4, you) - materialSwing(fen, altMoves, 4, you);
+  if (lost >= 2) {
+    const ref2 = explainRefutation(alt.after, altMoves.slice(1).map((m) => m.lan), you);
+    return /perds material/.test(ref2) ? lowerFirst(ref2) : `amb ${sanCa(alt.san)} acabaries amb ${lost} punts menys de material: ${lineSan(altMoves.slice(0, 4))}.`;
+  }
+  return null;
 }
 
 /**

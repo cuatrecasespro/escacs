@@ -258,7 +258,7 @@ export function reasons(move: Move, opts: { you?: Color; next?: Move | null } = 
 
   const centreNow = CENTRE.filter((s) => controls(after, move.to as Square).includes(s));
   if (move.piece === 'p' && CENTRE.includes(move.to as Square)) add('centre', `Ocupa el centre amb el peó ${fromSq(move.to)}.`, [move.to as Square]);
-  else if (centreNow.length >= 2 && move.piece !== 'k') add('centre', `Controla el centre (${centreNow.join(', ')}).`, centreNow);
+  else if (centreNow.length >= 2 && 'nbp'.includes(move.piece)) add('centre', `Controla el centre (${centreNow.join(', ')}).`, centreNow);
 
   // Lines opened for other own pieces (bishops, rooks, queen) by moving out of the way.
   const opened = pieces(after, c).filter((x) => 'brq'.includes(x.type) && x.square !== move.to)

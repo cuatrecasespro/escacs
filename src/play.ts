@@ -3,7 +3,7 @@
 // (answered with options or on the board) and explains plans.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import {
-  QUALITY, classify, cpOf, evalPhrase, explainDanger, explainGood, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  QUALITY, classify, cpOf, winPercent, evalPhrase, explainDanger, explainGood, type Alternatives, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
   type Line, type Quality, type Threat,
 } from './analysis';
 import { PIECE, describe, fromSq, hanging, nullMove, other, replay, sanCa } from './chessca';
@@ -372,10 +372,28 @@ async function userMove(move: Move) {
     const th = threatBefore ? explainThreat(threatBefore, (await engines().coach.search(threatBefore, { movetime: 400 })).lines[0]?.uci ?? [], you) : null;
     if (t !== token) return;
     const stopped = th ? prevented(th, game.fen()) : null;
-    say({ title: praise[q], text: explainGood(before, played.uci, you, stopped), badge, tone: 'good' });
+    // Why this move and not another one of the same piece: the worst alternative the engine finds.
+    const alt = stopped ? {} : await worseAlternative(before, move, played);
+    if (t !== token) return;
+    say({ title: praise[q], text: explainGood(before, played.uci, you, stopped, alt), badge, tone: 'good' });
   }
   await rivalMove();
 }
+
+/** Another move of the same piece that would have been a real mistake here, with the engine line that shows why. */
+async function worseAlternative(before: string, move: Move, played: Line): Promise<Alternatives> {
+  const others = new Chess(before).moves({ square: move.from as Square, verbose: true }).filter((m) => m.to !== move.to).map(toUci).slice(0, 8);
+  if (!others.length) return {};
+  const r = await engines().coach.search(before, { movetime: 700, multipv: others.length, searchmoves: others });
+  const base = winPct(played);
+  // The most tempting mistake: clearly worse, but the closest to the played move (not a silly blunder).
+  // Skip moves that just leave the piece to be taken: comparing with those teaches nothing.
+  const hangs = (l: Line) => l.uci[1]?.slice(2, 4) === l.uci[0]!.slice(2, 4);
+  const tempting = r.lines.filter((l) => l.uci.length > 1 && !hangs(l) && base - winPct(l) >= 15).sort((x, y) => winPct(y) - winPct(x))[0];
+  const equal = r.lines.filter((l) => Math.abs(base - winPct(l)) < 4).map((l) => l.uci[0]!);
+  return { worse: tempting?.uci, equal };
+}
+const winPct = (l: Line) => winPercent(cpOf(l.score));
 
 function pause(move: Move, before: string, best: Line, played: Line, q: Quality) {
   const missed = missedCapture(before, best, played);
