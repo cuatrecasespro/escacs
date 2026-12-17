@@ -135,7 +135,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   // «Et toca a tu» i l'ajuda, junts al mateix requadre.
   await expect(page.locator('#coach-actions.turn .msg-title')).toHaveText('Mou una peça');
   await expect(page.locator('#coach-actions.turn .tag')).toHaveText('Et toca a tu');
-  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', 'Quin pla tinc?', '👀 Què vol el rival?']);
+  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què vol el rival?']);
   await page.locator('#menu-btn').click();
   await expect(page.locator('.legend')).toContainText('L’entrenador et demana alguna cosa');
 });

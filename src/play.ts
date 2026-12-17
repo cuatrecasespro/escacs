@@ -136,7 +136,7 @@ function toolbar() {
 
 const turnActions = (): Action[] => [
   { label: '💡 Una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
-  { label: 'Quin pla tinc?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
+  { label: '🧭 Quin pla tinc?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
   { label: '👀 Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
 ];
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
