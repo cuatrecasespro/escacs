@@ -146,7 +146,14 @@ $('lib-paste').addEventListener('click', () => { library.close(); setMode('revie
 
 /* Menu: modes and options live here, so on a phone the top bar stays small. */
 const menu = $<HTMLDialogElement>('menu');
-$('menu-btn').addEventListener('click', () => menu.showModal());
+$('menu-btn').addEventListener('click', () => {
+  // «Torna a la partida» only makes sense when you are reviewing; «Nova partida» always starts one.
+  $('menu-back').hidden = mode === 'play';
+  const n = listGames().length;
+  $('menu-count').textContent = n ? `${n} ${n === 1 ? 'partida guardada' : 'partides guardades'} en aquest dispositiu` : 'Encara no n’hi ha cap';
+  menu.showModal();
+});
+$('menu-version').textContent = `Escacs ${__APP_VERSION__}`;
 menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
 for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-open]')) b.addEventListener('click', () => {
   menu.close();
@@ -158,6 +165,7 @@ for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-go]')) b.addEven
   menu.close();
   const go = b.dataset.go;
   if (go === 'new') openNewGame();
+  else if (go === 'pgn') { setMode('review'); showLoader(); }
   else setMode(go as Mode);
 });
 

@@ -108,7 +108,7 @@ test('en mòbil, tauler i entrenador caben sense desbordar', async ({ page }) =>
   // La barra superior és petita i el menú porta als modes.
   expect((await page.locator('.topbar').boundingBox())!.height).toBeLessThan(60);
   await page.locator('#menu-btn').click();
-  await page.getByRole('button', { name: '↺ Revisa una partida d’un altre lloc (PGN)' }).click();
+  await page.getByRole('button', { name: /Analitza una altra partida/ }).click();
   await expect(page.locator('#mode-name')).toHaveText('Revisa');
 });
 
@@ -146,7 +146,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   // Els colors s'expliquen en una finestra pròpia, no dins el menú.
   await page.locator('#menu-btn').click();
   await expect(page.locator('#menu .legend')).toHaveCount(0);
-  await page.getByRole('button', { name: '🎨 Què vol dir cada color?' }).click();
+  await page.getByRole('button', { name: /Què vol dir cada color/ }).click();
   await expect(page.locator('#legend-dialog .legend')).toContainText('L’entrenador et demana alguna cosa');
 });
 
@@ -231,7 +231,7 @@ test('mode fosc: es tria al menú i es recorda', async ({ page }) => {
   await page.goto(fenUrl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
   await waitYourTurn(page);
   await page.locator('#menu-btn').click();
-  await page.getByText('🌙 Fosc').click();
+  await page.getByRole('radio', { name: 'Fosc' }).check({ force: true });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bg).toBe('rgb(17, 23, 20)');
@@ -263,7 +263,7 @@ test('biblioteca: la partida es guarda sola, es pot repassar, descarregar i esbo
   await type(page, 'Cf3');
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 30_000 });
   await page.locator('#menu-btn').click();
-  await page.getByRole('button', { name: '📚 Les meves partides' }).click();
+  await page.locator('#menu').getByRole('button', { name: /Les meves partides/ }).click();
   const item = page.locator('#library-list .game');
   await expect(item).toHaveCount(1);
   await expect(item).toContainText('Amb blanques contra Stockfish Club');
@@ -278,6 +278,22 @@ test('biblioteca: la partida es guarda sola, es pot repassar, descarregar i esbo
   await page.locator('#library-list .game').getByRole('button', { name: 'Esborra la partida' }).click();
   await expect(page.locator('#library-list .game')).toHaveCount(0);
   await expect(page.locator('.library-empty')).toBeVisible();
+});
+
+test('menú: accions clares, preferències compactes', async ({ page }) => {
+  await page.goto(fenUrl('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'));
+  await waitYourTurn(page);
+  await page.locator('#menu-btn').click();
+  // Jugant, no hi ha «Torna a la partida»: només «Nova partida».
+  await expect(page.locator('#menu-back')).toBeHidden();
+  await expect(page.locator('#menu .row:not(.static):visible strong')).toHaveText(['Nova partida', 'Les meves partides', 'Analitza una altra partida', 'Què vol dir cada color?']);
+  await expect(page.locator('#menu-version')).toHaveText(/^Escacs \d+\.\d+\.\d+$/);
+  await page.getByRole('button', { name: /Analitza una altra partida/ }).click();
+  await expect(page.locator('#pgn-input')).toBeVisible();
+  await page.locator('#menu-btn').click();
+  await expect(page.locator('#menu-back')).toBeVisible();
+  await page.locator('#menu-back').click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'play');
 });
 
 test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {

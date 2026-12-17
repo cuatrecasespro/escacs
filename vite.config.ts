@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-export default defineConfig({base:'./',plugins:[{
+const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+export default defineConfig({base:'./',define:{__APP_VERSION__:JSON.stringify(pkg.version)},plugins:[{
  name:'escac-pwa',
  transformIndexHtml(html){
   return html.replace('</body>',`<script>if('serviceWorker' in navigator && !location.pathname.includes('@vite')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}</script></body>`);

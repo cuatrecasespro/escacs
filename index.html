@@ -69,25 +69,42 @@
       </aside>
     </main>
 
-    <dialog id="menu" class="menu" aria-label="Menú">
+    <dialog id="menu" class="menu" aria-labelledby="menu-heading">
       <form method="dialog" class="menu-body">
-        <p class="menu-title">Què vols fer?</p>
-        <button type="button" class="menu-item" data-go="play">♞ Juga contra Stockfish</button>
-        <button type="button" class="menu-item" data-go="new">＋ Nova partida</button>
-        <button type="button" class="menu-item" data-open="library">📚 Les meves partides</button>
-        <button type="button" class="menu-item" data-go="review">↺ Revisa una partida d’un altre lloc (PGN)</button>
-        <p class="menu-title">Ajuda</p>
-        <button type="button" class="menu-item" data-open="legend-dialog">🎨 Què vol dir cada color?</button>
-        <p class="menu-title">Aspecte</p>
-        <div class="choices three" role="radiogroup" aria-label="Tema">
-          <label><input type="radio" name="theme" value="auto"><span>Automàtic</span></label>
-          <label><input type="radio" name="theme" value="light"><span>☀️ Clar</span></label>
-          <label><input type="radio" name="theme" value="dark"><span>🌙 Fosc</span></label>
+        <div class="menu-head">
+          <h2 id="menu-heading">Escacs</h2>
+          <button value="close" class="icon-btn" aria-label="Tanca el menú">✕</button>
         </div>
-        <p class="menu-title">Opcions</p>
-        <label class="check"><input type="checkbox" id="typing"><span><strong>Escriure les jugades amb el teclat</strong><br>Mostra un camp sota el tauler per escriure Cf3, e4, 0-0…</span></label>
-        <label class="check"><input type="checkbox" id="auto-voice"><span><strong>Llegir els missatges en veu alta</strong><br>Experimental: la veu del dispositiu llegeix cada missatge de l’entrenador.</span></label>
-        <button value="close" class="btn secondary">Tanca</button>
+        <div class="group">
+          <button type="button" class="row" data-go="play" id="menu-back"><span class="row-icon" aria-hidden="true">♞</span><span class="row-text"><strong>Torna a la partida</strong><small>La que tens a mig jugar</small></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row" data-go="new"><span class="row-icon" aria-hidden="true">＋</span><span class="row-text"><strong>Nova partida</strong><small>Tria color i força del rival</small></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row" data-open="library"><span class="row-icon" aria-hidden="true">📚</span><span class="row-text"><strong>Les meves partides</strong><small><span id="menu-count">Les guardades en aquest dispositiu</span></small></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row" data-go="pgn"><span class="row-icon" aria-hidden="true">↺</span><span class="row-text"><strong>Analitza una altra partida</strong><small>Enganxa o obre un PGN d’un altre lloc</small></span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+        <p class="group-title">Preferències</p>
+        <div class="group">
+          <div class="row static">
+            <span class="row-icon" aria-hidden="true">◐</span><span class="row-text"><strong>Tema</strong></span>
+            <div class="segmented" role="radiogroup" aria-label="Tema">
+              <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+              <label><input type="radio" name="theme" value="light"><span aria-label="Clar">☀️</span></label>
+              <label><input type="radio" name="theme" value="dark"><span aria-label="Fosc">🌙</span></label>
+            </div>
+          </div>
+          <label class="row static">
+            <span class="row-icon" aria-hidden="true">⌨</span><span class="row-text"><strong>Escriure les jugades</strong><small>Un camp sota el tauler per escriure Cf3, e4…</small></span>
+            <input type="checkbox" class="switch" id="typing">
+          </label>
+          <label class="row static">
+            <span class="row-icon" aria-hidden="true">🔊</span><span class="row-text"><strong>Llegir en veu alta</strong><small>Experimental</small></span>
+            <input type="checkbox" class="switch" id="auto-voice">
+          </label>
+        </div>
+        <p class="group-title">Ajuda</p>
+        <div class="group">
+          <button type="button" class="row" data-open="legend-dialog"><span class="row-icon" aria-hidden="true">🎨</span><span class="row-text"><strong>Què vol dir cada color?</strong><small>Les bombolles i el tauler d’exemple</small></span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+        <p class="menu-foot" id="menu-version"></p>
       </form>
     </dialog>
 
