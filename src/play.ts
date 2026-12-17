@@ -137,7 +137,7 @@ function toolbar() {
 const turnActions = (): Action[] => [
   { label: 'Dona’m una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
   { label: 'Recomana’m un pla', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
-  { label: 'Dedueix el pla del rival', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
+  { label: 'Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
 ];
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
 const TURN = 'Mou una peça o demana’m ajuda';
@@ -268,7 +268,7 @@ async function rivalPlan() {
 async function rivalPlanInner() {
   const t = token;
   const fen = game.fen();
-  youSay('Dedueix el pla del rival');
+  youSay('Què vol el rival?');
   const nf = nullMove(fen);
   if (!nf) { say({ title: 'Estàs en escac', text: 'Primer de tot has de sortir de l’escac.', tone: 'warn' }); return; }
   say({ title: 'Miro què faria el rival si tornés a jugar…', tone: 'thinking', quiet: true });
