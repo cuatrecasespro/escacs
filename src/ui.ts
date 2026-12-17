@@ -53,17 +53,20 @@ let unread: HTMLElement | null = null;
 let following = true;
 
 /** The chat scrolls by itself on a computer and inside its own box on a phone; fall back to the page. */
+/** Bottom of what is really visible (on iPhone, innerHeight can include the area under the toolbar). */
+const screenBottom = () => (window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight);
+
 function viewport() {
   const chat = $('chat');
   const own = getComputedStyle(chat).overflowY !== 'visible' && chat.scrollHeight > chat.clientHeight + 1;
   if (own) {
     const r = chat.getBoundingClientRect();
     // Absolute targets: repeated calls in a row must not add up.
-    return { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, window.innerHeight), by: (d: number, smooth: boolean) => chat.scrollTo({ top: chat.scrollTop + d, behavior: smooth ? 'smooth' : 'auto' }) };
+    return { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, screenBottom()), by: (d: number, smooth: boolean) => chat.scrollTo({ top: chat.scrollTop + d, behavior: smooth ? 'smooth' : 'auto' }) };
   }
   const bar = document.querySelector<HTMLElement>('.topbar');
   const top = bar && getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0;
-  return { top, bottom: window.innerHeight, by: (d: number, smooth: boolean) => window.scrollTo({ top: window.scrollY + d, behavior: smooth ? 'smooth' : 'auto' }) };
+  return { top, bottom: screenBottom(), by: (d: number, smooth: boolean) => window.scrollTo({ top: window.scrollY + d, behavior: smooth ? 'smooth' : 'auto' }) };
 }
 
 /** Bottom of the conversation: the reply zone, or the last message when it is empty (hidden). */
@@ -132,7 +135,12 @@ function readingMs() {
 function seen(el: HTMLElement) {
   if (!el.isConnected) return true;
   const v = viewport(), r = el.getBoundingClientRect();
-  return r.height > 0 && r.top >= v.top - 2 && r.bottom <= v.bottom + 2;
+  if (r.height > 0 && r.top < v.bottom - 6 && r.bottom > v.top) return true; // the line starts on screen
+  // Nothing left to scroll: the learner is already at the end.
+  const chat = $('chat');
+  const chatEnd = chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 4;
+  const pageEnd = window.scrollY + screenBottom() >= document.documentElement.scrollHeight - 4;
+  return chatEnd && pageEnd;
 }
 
 /**
@@ -147,7 +155,9 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
   // Visible straight away: everything new was on screen at once, so give it reading time.
   // Reached by scrolling: they read on the way down, so only the short hold.
   const atOnce = seen(el);
-  while (live() && !seen(el)) await tick();
+  // Never wait forever: if the learner doesn't scroll, the rival moves anyway after a while.
+  const latest = posted + Math.max(hold, reading) + 10_000;
+  while (live() && !seen(el) && performance.now() < latest) await tick();
   const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
   while (live() && el.isConnected && performance.now() < until) await tick();
 }
@@ -240,7 +250,7 @@ export function initChat() {
     const phone = matchMedia('(max-width: 920px)').matches;
     if (!phone) { chat.style.removeProperty('--chat-h'); return; }
     const top = chat.getBoundingClientRect().top + window.scrollY;
-    const h = Math.round(window.innerHeight - top - 14);
+    const h = Math.round((window.visualViewport?.height ?? window.innerHeight) - top - 14);
     chat.style.setProperty('--chat-h', `${Math.max(h, 220)}px`);
   };
   fit();
