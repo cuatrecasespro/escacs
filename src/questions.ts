@@ -15,6 +15,17 @@ const shuffle = <T>(xs: T[], rnd: () => number) => {
 };
 const strip = (s: string) => s.replace(/\.$/, '');
 
+/**
+ * Answer options are the learner's own words: their pieces are «meves».
+ * «la teva torre de d8» → «la meva torre de d8», «el rei teu» → «el meu rei».
+ */
+export function firstPerson(label: string): string {
+  return label
+    .replace(/\bel rei teu\b/g, 'el meu rei')
+    .replace(/(^|[^\p{L}])(T|t)e(u|va|us|ves)(?![\p{L}])/gu, (_, pre: string, t: string, end: string) => `${pre}${t === 'T' ? 'M' : 'm'}e${end}`);
+}
+const mine = (options: Option[]) => options.map((o) => ({ ...o, label: firstPerson(o.label) }));
+
 /** «Què vol el rival amb …?» */
 export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, prevents: Move | null, rnd = Math.random): Quiz | null {
   const after = new Chess(move.after);
@@ -52,7 +63,7 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
   const answer = [threat?.text, prevents ? `Impedeix ${sanCa(prevents.san)}, que t’anava bé.` : '', reasonText(why, 2)].filter(Boolean).join(' ');
   return {
     prompt: `Què vol el rival amb ${sanCa(move.san)}?`,
-    options: shuffle([{ label: right, correct: true }, ...pool.map((label) => ({ label, correct: false }))], rnd),
+    options: mine(shuffle([{ label: right, correct: true }, ...pool.map((label) => ({ label, correct: false }))], rnd)),
     answer,
     squares,
   };
@@ -60,27 +71,27 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
 
 /** «Abans de moure: hi ha res en perill?» Only asked when something really is. */
 export function dangerQuiz(fen: string, you: Color, rnd = Math.random, winnable: (sq: Square) => boolean = () => true): Quiz | null {
-  const mine = hanging(fen, you), theirs = hanging(fen, other(you)).filter((d) => winnable(d.square));
-  if (!mine.length && !theirs.length) return null;
+  const yours = hanging(fen, you), theirs = hanging(fen, other(you)).filter((d) => winnable(d.square));
+  if (!yours.length && !theirs.length) return null;
   const b = new Chess(fen);
   const opts: Option[] = [];
-  if (mine[0]) opts.push({ label: `Sí: ${ref(mine[0].type, mine[0].square, you, you)} està en perill`, correct: true });
+  if (yours[0]) opts.push({ label: `Sí: ${ref(yours[0].type, yours[0].square, you, you)} està en perill`, correct: true });
   if (theirs[0]) opts.push({ label: `Sí: puc atacar ${ref(theirs[0].type, theirs[0].square, other(you), you)}`, correct: true });
   opts.push({ label: 'No, tot està tranquil', correct: false });
-  const safe = b.board().flat().filter((p) => p && p.color === you && p.type !== 'k' && !mine.some((d) => d.square === p.square)) as { square: Square; type: Move['piece'] }[];
+  const safe = b.board().flat().filter((p) => p && p.color === you && p.type !== 'k' && !yours.some((d) => d.square === p.square)) as { square: Square; type: Move['piece'] }[];
   const decoy = shuffle(safe.filter((p) => p.type !== 'p'), rnd)[0];
   if (decoy && opts.length < 3) opts.push({ label: `Sí: ${ref(decoy.type, decoy.square, you, you)} està en perill`, correct: false });
   const f = (t: Move['piece']) => t === 'q' || t === 'r';
   const state = (d: { type: Move['piece']; defended: boolean }) => (f(d.type) ? (d.defended ? 'atacada i mal defensada' : 'atacada i sense defensa') : (d.defended ? 'atacat i mal defensat' : 'atacat i sense defensa'));
   const answer = [
-    mine[0] ? `${cap(ref(mine[0].type, mine[0].square, you, you))} està ${state(mine[0])}.` : '',
+    yours[0] ? `${cap(ref(yours[0].type, yours[0].square, you, you))} està ${state(yours[0])}.` : '',
     theirs[0] ? `${cap(ref(theirs[0].type, theirs[0].square, other(you), you))} està ${state(theirs[0])}: mira si la pots guanyar, però comprova abans què passa després.` : '',
   ].filter(Boolean).join(' ');
   return {
     prompt: 'Abans de moure: hi ha res en perill?',
-    options: shuffle(opts, rnd),
+    options: mine(shuffle(opts, rnd)),
     answer,
-    squares: [...mine.slice(0, 1), ...theirs.slice(0, 1)].map((d) => d.square),
+    squares: [...yours.slice(0, 1), ...theirs.slice(0, 1)].map((d) => d.square),
   };
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

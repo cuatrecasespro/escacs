@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Chess } from 'chess.js';
 import { explainThreat } from '../src/analysis';
-import { dangerQuiz, rivalIdeaQuiz } from '../src/questions';
+import { dangerQuiz, firstPerson, rivalIdeaQuiz } from '../src/questions';
 
 const seeded = () => { let x = 7; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); };
 
@@ -41,8 +41,22 @@ describe('pregunta de seguretat abans de moure', () => {
     // La dama blanca d’h5 és atacada pel cavall de f6.
     const q = dangerQuiz('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3', 'w', seeded())!;
     const right = q.options.filter((o) => o.correct).map((o) => o.label);
-    expect(right).toContain('Sí: la teva dama d’h5 està en perill');
+    expect(right).toContain('Sí: la meva dama d’h5 està en perill');
     expect(q.options.find((o) => o.label === 'No, tot està tranquil')?.correct).toBe(false);
     expect(q.answer).toMatch(/La teva dama d’h5 està atacada/);
+  });
+});
+
+describe('les respostes parlen en primera persona', () => {
+  it('les peces de l’aprenent són «meves»', () => {
+    expect(firstPerson('Sí: la teva torre de d8 està en perill')).toBe('Sí: la meva torre de d8 està en perill');
+    expect(firstPerson('Sí: el teu peó d’a7 està en perill')).toBe('Sí: el meu peó d’a7 està en perill');
+    expect(firstPerson('Ataca els teus peons i les teves torres')).toBe('Ataca els meus peons i les meves torres');
+    expect(firstPerson('Suma una peça a l’atac contra el rei teu')).toBe('Suma una peça a l’atac contra el meu rei');
+    expect(firstPerson('Ataca l’alfil de c8 del rival')).toBe('Ataca l’alfil de c8 del rival');
+  });
+  it('cap opció d’una pregunta no diu «teu» ni «teva»', () => {
+    const q = dangerQuiz('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3', 'w', seeded())!;
+    for (const o of q.options) expect(o.label).not.toMatch(/\bte(u|va|us|ves)\b/);
   });
 });

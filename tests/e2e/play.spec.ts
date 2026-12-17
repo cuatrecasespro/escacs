@@ -76,7 +76,7 @@ test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => 
   await expect(title(page)).toHaveText('Abans de moure: hi ha res en perill?', { timeout: 20_000 });
   await page.getByRole('button', { name: 'No, tot està tranquil' }).click();
   await expect(title(page)).toHaveText('No ben bé. Torna-hi.');
-  await page.getByRole('button', { name: 'Sí: la teva dama d’h5 està en perill' }).click();
+  await page.getByRole('button', { name: 'Sí: la meva dama d’h5 està en perill' }).click();
   await expect(title(page)).toHaveText('Exacte!');
   await expect(page.locator('#chat .msg.you')).toHaveCount(2);
   await type(page, 'Dxe5+');
