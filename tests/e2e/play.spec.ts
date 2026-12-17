@@ -73,7 +73,7 @@ test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => 
 test('proposa un pla amb passos explicats', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'El meu pla' }).click();
+  await page.getByRole('button', { name: 'Quin pla tinc?' }).click();
   await expect(title(page)).toHaveText(/^El teu pla: /, { timeout: 30_000 });
   await expect(coach(page)).toContainText('Si el rival només esperés, podries fer:');
   await expect(coach(page)).toContainText('1. ');
@@ -135,7 +135,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   // «Et toca a tu» i l'ajuda, junts al mateix requadre.
   await expect(page.locator('#coach-actions.turn .msg-title')).toHaveText('Mou una peça');
   await expect(page.locator('#coach-actions.turn .tag')).toHaveText('Et toca a tu');
-  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', '🧭 El meu pla', '👀 Què vol el rival?']);
+  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', 'Quin pla tinc?', '👀 Què vol el rival?']);
   await page.locator('#menu-btn').click();
   await expect(page.locator('.legend')).toContainText('L’entrenador et demana alguna cosa');
 });
