@@ -38,12 +38,12 @@ test('m’atura abans de respondre un error greu, em pregunta i em deixa desfer'
   // Una resposta equivocada continua sent blava (et toca a tu), però diu «Torna-hi».
   await expect(page.locator('#chat > .msg.from-coach').last().locator('.tag')).toHaveText('Torna-hi');
   await type(page, 'e8');
-  // L'encert (verd) i l'error de la jugada (taronja) van en bombolles separades.
+  // L'encert (blau: és la reflexió amb l'alumne) i l'error de la jugada (vermell) van en bombolles separades.
   const right = page.locator('#chat > .msg.from-coach', { hasText: 'Exacte, ho has vist!' });
-  await expect(right).toHaveAttribute('data-tone', 'good');
+  await expect(right).toHaveAttribute('data-tone', 'question');
   await expect(right.locator('.tag')).toHaveText('Correcte');
   await expect(title(page)).toHaveText('Per això era un error');
-  await expect(page.locator('#chat > .msg.from-coach').last()).toHaveAttribute('data-tone', 'warn');
+  await expect(page.locator('#chat > .msg.from-coach').last()).toHaveAttribute('data-tone', 'bad');
   await expect(coach(page)).toContainText('perds material (dama)');
   await page.getByRole('button', { name: 'Desfés i busca una altra jugada' }).click();
   await expect(title(page)).toHaveText('Torna-hi');
@@ -58,7 +58,7 @@ test('si no recupero una peça, em pregunta què podia capturar', async ({ page 
   await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 30_000 });
   await expect(coach(page)).toContainText('hi havia alguna cosa per capturar?');
   await type(page, 'f3');
-  await expect(page.locator('#chat > .msg.from-coach', { hasText: 'Exacte, aquesta!' })).toHaveAttribute('data-tone', 'good');
+  await expect(page.locator('#chat > .msg.from-coach', { hasText: 'Exacte, aquesta!' })).toHaveAttribute('data-tone', 'question');
   await expect(title(page)).toHaveText('Era la captura que et deixaves');
   await expect(coach(page)).toContainText('capturava l’alfil de f3');
   await page.getByRole('button', { name: 'Desfés i juga-la' }).click();
@@ -161,7 +161,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.locator('#menu-btn').click();
   await expect(page.locator('#menu .legend')).toHaveCount(0);
   await page.getByRole('button', { name: /Què vol dir cada color/ }).click();
-  await expect(page.locator('#legend-dialog .legend')).toContainText('Blau · Et toca a tu');
+  await expect(page.locator('#legend-dialog .legend')).toContainText('Vermell · Error');
 });
 
 test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Entès»', async ({ page }) => {

@@ -270,7 +270,8 @@ function comment(i: number) {
     title: `${plyLabel(m.before)} ${sanCa(m.san)}${mine ? '' : ' · el rival'}`,
     text,
     badge: q ? { label: QUALITY[q].label, quality: q } : undefined,
-    tone: q && isSlip(q) && mine ? 'warn' : 'neutral',
+    // Your moves coloured by how they went: good green, inaccuracy amber, mistake/blunder red.
+    tone: !q || !mine ? 'neutral' : !isSlip(q) ? 'good' : q === 'inaccuracy' ? 'warn' : 'bad',
     actions: [
       ...(index < d.moves.length ? [{ label: 'Següent ▶', run: next, kind: 'primary' as const, id: 'next' }] : [{ label: 'Torna al resum', run: summary, kind: 'primary' as const }]),
       { label: 'Quin pla hi havia?', run: () => void planHere(), kind: 'quiet', id: 'plan-here' },
@@ -349,7 +350,7 @@ function ask(i: number) {
     const b = best.uci[0]!;
     draw([arrow(b.slice(0, 2), b.slice(2, 4), 'green')]);
     say({
-      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci)), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'neutral', tag: 'Resposta',
+      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci)), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'question', tag: 'Resposta',
       actions: [{ label: 'Mostra què vaig jugar ▶', run: () => goTo(i + 1), kind: 'primary', id: 'next' }],
     });
   }

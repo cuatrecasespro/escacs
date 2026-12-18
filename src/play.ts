@@ -15,7 +15,7 @@ import { reasonText, reasons } from './position';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
   CORRECT, RETRY, arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
-  type Action, type Choice,
+  type Action, type Choice, type Tone,
 } from './ui';
 
 export interface Level { name: string; desc: string; elo?: number; skill?: number; movetime: number }
@@ -134,6 +134,8 @@ function renderAll(shapes = [] as ReturnType<typeof arrow>[], movable = false, m
   renderPlayers();
   toolbar();
 }
+/** Colour of a slip: an inaccuracy is a warning (amber), a mistake or blunder an error (red). */
+const slipTone = (q: Quality): Tone => (q === 'inaccuracy' ? 'warn' : 'bad');
 /** The board accepts your move right now (shown next to «Tu»). */
 let youToMove = false;
 
@@ -264,7 +266,7 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
     if (correct) {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
-      say({ title: 'Exacte!', text: q.answer, tone: 'good', tag: CORRECT, options: [] });
+      say({ title: 'Exacte!', text: q.answer, tone: 'question', tag: CORRECT, options: [] });
       then(true);
       if (keepBoard) turnBox();
     } else if (++tries < 2) {
@@ -272,7 +274,7 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
     } else {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
-      say({ title: 'Mira-ho així', text: q.answer, tone: 'neutral', tag: 'Resposta', options: [] });
+      say({ title: 'Mira-ho així', text: q.answer, tone: 'question', tag: 'Resposta', options: [] });
       then(false);
       if (keepBoard) turnBox();
     }
@@ -435,7 +437,7 @@ async function userMove(move: Move) {
       title: 'Jugable, però hi havia una cosa millor', badge, tone: 'warn', status: 'Pregunta',
       text: why ? `${sanCa(move.san)}: ${lower(why)}` : undefined,
       options: [
-        { label: 'Ensenya-me-la', run: () => lesson(move, before, best!, explainBest(before, best!.uci, you, refutationOf(game.fen(), played!.uci.slice(1)))) },
+        { label: 'Ensenya-me-la', run: () => lesson(move, before, best!, explainBest(before, best!.uci, you, refutationOf(game.fen(), played!.uci.slice(1))), 'warn') },
         { label: 'Segueix', run: () => void rivalMove() },
       ],
     });
@@ -446,7 +448,7 @@ async function userMove(move: Move) {
     inaccuracy: '', mistake: 'Aquesta jugada et costa avantatge.', blunder: 'Aquesta jugada et pot sortir cara.',
   };
   if (isSlip(q)) {
-    say({ title: praise[q], text: explainRefutation(game.fen(), played.uci.slice(1), you), badge, tone: 'warn' });
+    say({ title: praise[q], text: explainRefutation(game.fen(), played.uci.slice(1), you), badge, tone: slipTone(q) });
   } else {
     // Why it is good: what it does, the rival threat it stops, and the idea to reuse.
     const threatBefore = nullMove(before);
@@ -489,11 +491,11 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
     phase = 'paused';
     board.show({ fen: after, lastMove: move, shapes: [arrow(reply.from, reply.to, 'red')] });
     // The answer and the move are judged apart: a right answer is green even if the move was bad.
-    if (found) say({ title: 'Exacte, ho has vist!', tone: 'good', tag: CORRECT, quiet: true });
+    if (found) say({ title: 'Exacte, ho has vist!', tone: 'question', tag: CORRECT, quiet: true });
     say({
       title: found ? 'Per això era un error' : 'Mira què pot fer el rival',
       text: [explainRefutation(after, refutation, you), evalPhrase(played.score, before.split(' ')[1] === 'w', you)],
-      tone: 'warn', badge, status: 'Pausa',
+      tone: slipTone(q), badge,
       actions: [
         { label: 'Desfés i busca una altra jugada', run: () => takeBackOne(reply), kind: 'primary', id: 'retry' },
         { label: 'Què era millor?', run: () => { youSay('Què era millor?'); showBest(); }, kind: 'secondary' },
@@ -501,7 +503,7 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
       ],
     });
   };
-  const showBest = () => lesson(move, before, best, explainBest(before, best.uci, you, refutationOf(after, refutation)));
+  const showBest = () => lesson(move, before, best, explainBest(before, best.uci, you, refutationOf(after, refutation)), slipTone(q));
   phase = 'question';
   board.show({
     fen: after, lastMove: move,
@@ -535,11 +537,11 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
   const reveal = (found: boolean) => {
     phase = 'paused';
     board.show({ fen: before, shapes: [arrow(missed.from, missed.to, 'green')] });
-    if (found) say({ title: 'Exacte, aquesta!', tone: 'good', tag: CORRECT, quiet: true });
+    if (found) say({ title: 'Exacte, aquesta!', tone: 'question', tag: CORRECT, quiet: true });
     say({
       title: found ? 'Era la captura que et deixaves' : 'Mira-ho',
       text: [`${sanCa(missed.san)} capturava ${target}.`, explainBest(before, best.uci, you)],
-      tone: 'warn', badge, status: 'Pausa',
+      tone: slipTone(q), badge,
       actions: [
         { label: 'Desfés i juga-la', run: () => takeBackOne(null, [arrow(missed.from, missed.to, 'green')]), kind: 'primary', id: 'retry' },
         { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
@@ -600,13 +602,13 @@ function demo(start: string, moves: Move[], banner: string, end: ReturnType<type
  * learner's move and play the better line slowly, with arrows. The rival only
  * answers once the learner presses «Entès».
  */
-function lesson(played: Move, before: string, best: Line, explanation: string | string[]) {
+function lesson(played: Move, before: string, best: Line, explanation: string | string[], tone: Tone = 'neutral') {
   const t = ++token;
   phase = 'paused';
   const moves = replay(before, best.uci.slice(0, 3));
   const first = moves[0];
   if (!first) { void rivalMove(); return; }
-  say({ title: `Era millor ${sanCa(first.san)}`, text: explanation, tone: 'neutral', tag: 'Lliçó · tauler d’exemple', actions: [], options: [] });
+  say({ title: `Era millor ${sanCa(first.san)}`, text: explanation, tone, tag: 'Lliçó · tauler d’exemple', actions: [], options: [] });
   revealBoard();
   const again = demo(before, moves, `⏪ Tornem enrere: abans de ${sanCa(played.san)}`, [arrow(first.from, first.to, 'green')], () => setActions([
     { label: 'Entès', run: () => { if (t !== token) return; demoGen++; youSay('Entès'); renderAll(); void rivalMove(); }, kind: 'primary', id: 'understood' },
@@ -624,7 +626,7 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
 /** Answers to a «Compte» warning: «Ho veig» or a slower explanation shown on the example board. */
 function dangerChoices(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
   return [
-    { label: 'Ho veig', run: () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'neutral' }) },
+    { label: 'Ho veig', run: () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' }) },
     { label: 'No entenc el perill', run: () => showDanger(nf, pv, arrows) },
   ];
 }

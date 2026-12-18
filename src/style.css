@@ -18,7 +18,7 @@
   --brand: #1f4a3a;
   --topbar: rgb(255 253 248 / .92);
   --pill: #ece5d7; --card-2: #fff; --tool: #f3eee4; --tool-hover: #e9e1d1; --current: #fde9a6; --field: #fffaf0;
-  --bubble: #f4efe4; --bubble-good: #e7f1e8; --bubble-warn: #fbf0d9; --bubble-q: #e6eef8;
+  --bubble: #f4efe4; --bubble-good: #e3f1e5; --bubble-warn: #fcecd2; --bubble-bad: #fbe3e0; --bubble-q: #e6eef8;
   --tag-q: #2a5c9e; --tag-good: #2b7535; --dot: #b9b09d;
   --chip-bg: #e6eef8; --chip-ink: #1d3f6e; --chip-line: #9db8dc; --chip-hover: #d6e3f4; --q-accent: #2a66b0; --blue-fill: #2a66b0;
   --help-bg: rgb(255 255 255 / .7); --help-line: #b7cbe6;
@@ -38,7 +38,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .35);
   --topbar: rgb(26 34 30 / .92);
   --pill: #252f2a; --card-2: #212b26; --tool: #252f2a; --tool-hover: #2f3a34; --current: #5b4b15; --field: #151c18;
-  --bubble: #232c28; --bubble-good: #1d3328; --bubble-warn: #392f1c; --bubble-q: #1c2a3c;
+  --bubble: #232c28; --bubble-good: #1c3a28; --bubble-warn: #47331a; --bubble-bad: #4a2524; --bubble-q: #1c2a3c;
   --tag-q: #8db7ee; --tag-good: #82c992; --dot: #6a746e;
   --chip-bg: #1c2a3c; --chip-ink: #d3e3f8; --chip-line: #3d5d8a; --chip-hover: #253750; --q-accent: #6fa3e6; --blue-fill: #3b6fb6;
   --help-bg: rgb(255 255 255 / .06); --help-line: #3d5d8a;
@@ -55,7 +55,7 @@
     --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .35);
     --topbar: rgb(26 34 30 / .92);
     --pill: #252f2a; --card-2: #212b26; --tool: #252f2a; --tool-hover: #2f3a34; --current: #5b4b15; --field: #151c18;
-    --bubble: #232c28; --bubble-good: #1d3328; --bubble-warn: #392f1c; --bubble-q: #1c2a3c;
+    --bubble: #232c28; --bubble-good: #1c3a28; --bubble-warn: #47331a; --bubble-bad: #4a2524; --bubble-q: #1c2a3c;
     --tag-q: #8db7ee; --tag-good: #82c992; --dot: #6a746e;
     --chip-bg: #1c2a3c; --chip-ink: #d3e3f8; --chip-line: #3d5d8a; --chip-hover: #253750; --q-accent: #6fa3e6; --blue-fill: #3b6fb6;
     --help-bg: rgb(255 255 255 / .06); --help-line: #3d5d8a;
@@ -123,7 +123,7 @@ body[data-mode="play"][data-moves="0"] .panel:has(#toolbar:empty) { display: non
 .legend span { color: var(--muted); }
 .legend strong { color: var(--ink); }
 .sw { flex: none; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; border: 1px solid rgb(0 0 0 / .08); }
-.sw.question { background: var(--bubble-q); } .sw.good { background: var(--tag-good); } .sw.warn { background: var(--amber); } .sw.neutral { background: var(--bubble); } .sw.you { background: var(--blue-fill); }
+.sw.question { background: var(--bubble-q); } .sw.good { background: var(--bubble-good); } .sw.warn { background: var(--bubble-warn); } .sw.bad { background: var(--bubble-bad); } .sw.neutral { background: var(--bubble); } .sw.you { background: var(--blue-fill); }
 .sw.example { background: repeating-conic-gradient(var(--sq-dark-x) 0 25%, var(--sq-light-x) 0 50%); background-size: 50% 50%; }
 .menu-item:hover { background: var(--green-soft); border-color: var(--green-2); }
 
@@ -220,10 +220,14 @@ cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, trans
 }
 .msg { position: relative; max-width: 92%; padding: 10px 14px; border-radius: 16px; line-height: 1.5; font-size: 1.02rem; }
 .msg p + p { margin-top: 6px; }
-/* Coach colours, one meaning each: blue = your turn to act (the only tinted bubble), green = well done,
-   amber = careful, neutral = explanation. Green and amber live only in the small label: no fills, no stripes. */
+/* Coach colours, one meaning each: blue = a question and everything in that reflection with the learner
+   (retries, the coach's answer), green = a good move, amber = a warning (threat, inaccuracy),
+   red = a mistake and the coach's explanation after it, neutral = commentary. Fills only, never stripes. */
 .msg.from-coach { align-self: flex-start; background: var(--bubble); border-top-left-radius: 4px; display: grid; gap: 4px; }
 .msg.from-coach[data-tone="question"] { background: var(--bubble-q); }
+.msg.from-coach[data-tone="good"] { background: var(--bubble-good); }
+.msg.from-coach[data-tone="warn"] { background: var(--bubble-warn); }
+.msg.from-coach[data-tone="bad"] { background: var(--bubble-bad); }
 .msg-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
 .tag { font-size: .74rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tag[data-icon]::before { content: attr(data-icon) "\00a0"; }
