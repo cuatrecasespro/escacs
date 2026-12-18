@@ -289,19 +289,17 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions-label { width: 100%; font-size: .88rem; color: var(--muted); font-weight: 600; }
-/* «Et toca a tu»: a coach request bubble (blue, like questions). The help inside is small,
-   left-aligned and square-ish, so it never looks like the right-aligned answer chips. */
-.actions.turn { display: block; }
-/* A question is waiting: let them answer it (or move); no «Et toca a tu» under the answers. */
-.reply:has(.options:not(:empty)) .actions.turn { display: none; }
-.turn-bubble { max-width: 92%; display: grid; gap: 4px; }
-.turn-sub { font-size: .88rem; color: var(--muted); margin-top: 6px !important; }
-.turn-help { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
-.actions.turn .btn.help {
+/* The optional help while it is your move: a small footer of the coach's latest message
+   (one block per intervention). Left-aligned and square-ish, unlike the right-aligned answer chips. */
+.turn-help { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-start; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.turn-sub { width: 100%; font-size: .85rem; color: var(--muted); }
+/* A question is waiting: let them answer it (or move) first. */
+.coach:has(#coach-options:not(:empty)) .turn-help { display: none; }
+.turn-help .btn.help {
   min-height: 36px; padding: 4px 10px; border-radius: 10px; font-size: .9rem; font-weight: 600;
-  background: var(--help-bg); color: var(--chip-ink); border: 1px solid var(--help-line);
+  background: transparent; color: var(--q-accent); border: 1px solid var(--q-accent);
 }
-.actions.turn .btn.help:hover { background: var(--surface); border-color: var(--q-accent); }
+.turn-help .btn.help:hover { background: var(--bubble-q); }
 .btn.help { min-height: 40px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border-color: var(--line); color: var(--ink); font-weight: 600; font-size: .95rem; }
 .btn.help:hover { background: var(--green-soft); border-color: var(--green-2); }
 .actions:empty { display: none; }

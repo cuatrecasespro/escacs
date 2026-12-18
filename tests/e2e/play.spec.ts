@@ -104,13 +104,17 @@ test('pregunta amb opcions si hi ha alguna cosa en perill', async ({ page }) => 
   await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 0, stop: true, ask: true })));
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await expect(title(page)).toHaveText('Abans de moure: hi ha alguna peça que es pugui perdre o guanyar?', { timeout: 20_000 });
-  // Amb una pregunta pendent no surt el bloc «Et toca a tu»: respon o mou.
-  await expect(page.locator('#coach-actions.turn')).toBeHidden();
+  // Amb una pregunta pendent no surt l'ajuda: respon o mou.
+  await expect(page.locator('#chat .turn-help')).toBeHidden();
   await page.getByRole('button', { name: 'No, tot està tranquil' }).click();
   await expect(title(page)).toHaveText('No ben bé. Torna-hi.');
   await page.getByRole('button', { name: 'Sí: la meva dama d’h5 està en perill' }).click();
-  await expect(page.locator('#coach-actions.turn')).toBeVisible();
   await expect(title(page)).toHaveText('Exacte!');
+  // Un sol bloc: l'ajuda va al peu de la resposta, sense un segon «Et toca a tu».
+  const last = page.locator('#chat > .msg.from-coach').last();
+  await expect(last.locator('.turn-help')).toBeVisible();
+  await expect(page.locator('#chat .turn-help')).toHaveCount(1);
+  await expect(page.locator('#chat')).not.toContainText('Et toca a tu');
   await expect(page.locator('#chat .msg.you')).toHaveCount(2);
   await type(page, 'Dxe5+');
   await expect(page.locator('#chat .msg.you').last()).toHaveText('Jugo Dxe5+');
@@ -158,10 +162,8 @@ test('la conversa va de dalt a baix i es desplaça fins on comença el text nou'
 test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
-  // «Et toca a tu» i l'ajuda, junts al mateix requadre.
-  await expect(page.locator('#coach-actions.turn .msg-title')).toHaveText('Mou una peça');
-  await expect(page.locator('#coach-actions.turn .tag')).toHaveText('Et toca a tu');
-  await expect(page.locator('#coach-actions.turn button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què vol el rival?']);
+  // L'ajuda opcional, al peu del darrer missatge de l'entrenador (un sol bloc).
+  await expect(page.locator('#chat > .msg.from-coach').last().locator('.turn-help button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què vol el rival?']);
   // Els colors s'expliquen en una finestra pròpia, no dins el menú.
   await page.locator('#menu-btn').click();
   await expect(page.locator('#menu .legend')).toHaveCount(0);

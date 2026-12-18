@@ -106,6 +106,8 @@ function post(el: HTMLElement, notify = true) {
   const keep = following;
   chat.querySelector('.typing')?.remove();
   chat.insertBefore(el, $('coach-reply'));
+  // Still the learner's move: the help moves down to the newest coach message (one block, not two).
+  if (turnHelp?.isConnected && el.classList.contains('from-coach') && !el.classList.contains('typing')) el.append(turnHelp);
   // The learner's own replies are already read: the new text starts after them.
   if (!el.classList.contains('typing') && !el.classList.contains('you') && (!unread || !unread.isConnected)) unread = el;
   const msgs = chat.querySelectorAll('.msg');
@@ -380,32 +382,28 @@ export function setOptions(options: Choice[]) {
 }
 
 /** Command buttons under the conversation. `label` heads the group; `variant` 'turn' = the «Et toca a tu» box. */
+/** The learner's optional help while it is their move; lives inside the latest coach message. */
+let turnHelp: HTMLElement | null = null;
 export function setActions(actions: Action[], label?: string, variant?: 'turn', sub?: string) {
   const host = $('coach-actions');
   host.classList.toggle('labelled', !!label);
   host.classList.toggle('turn', variant === 'turn');
   // Pressing a button means the learner has read what came before.
   const items: HTMLElement[] = actions.map((a) => button(a.label, () => { unread = null; following = true; a.run(); }, a.kind ?? 'secondary', a.id));
+  turnHelp?.remove();
+  turnHelp = null;
   if (variant === 'turn' && actions.length) {
-    // A request from the coach, like a question bubble; the help is small and secondary inside it.
-    const bubble = document.createElement('div');
-    bubble.className = 'msg from-coach turn-bubble';
-    bubble.dataset.tone = 'question';
-    const head = document.createElement('div');
-    head.className = 'msg-head';
-    head.innerHTML = '<span class="tag" data-icon="👉">Et toca a tu</span>';
-    const title = document.createElement('p');
-    title.className = 'msg-title';
-    title.textContent = label ?? '';
+    // One block per intervention: no separate «Et toca a tu» bubble (the dots next to «Tu» already
+    // say it). The optional help sits at the foot of the coach's latest message and follows it.
     const help = document.createElement('div');
     help.className = 'turn-help';
+    if (sub) { const p = document.createElement('span'); p.className = 'turn-sub'; p.textContent = sub; help.append(p); }
     help.append(...items);
-    bubble.append(head, title);
-    if (sub) { const p = document.createElement('p'); p.className = 'turn-sub'; p.textContent = sub; bubble.append(p); }
-    bubble.append(help);
-    host.replaceChildren(bubble);
-    delete $('coach-reply').dataset.read;
-    replyChanged();
+    turnHelp = help;
+    host.replaceChildren();
+    const last = [...$('chat').querySelectorAll<HTMLElement>(':scope > .msg.from-coach:not(.typing)')].at(-1);
+    if (last) { last.append(help); follow(); }
+    else host.append(help);
     return;
   }
   if (label && actions.length) {

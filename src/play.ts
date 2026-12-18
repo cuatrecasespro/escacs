@@ -187,7 +187,7 @@ function announceEndgame() {
 }
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
 // The buttons are short; the chat echoes them as natural phrases («Dona’m una pista»…).
-function turnBox() { if (phase === 'you') setActions(turnActions(), 'Mou una peça', 'turn', 'Si t’encalles, et puc ajudar:'); }
+function turnBox() { if (phase === 'you') setActions(turnActions(), undefined, 'turn', 'Si t’encalles:'); }
 
 function analyseCurrent() {
   const t = token;
