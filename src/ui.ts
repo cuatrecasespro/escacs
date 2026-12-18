@@ -130,7 +130,7 @@ function post(el: HTMLElement, notify = true) {
 const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte', bad: 'Compte' };
 const ICON: Partial<Record<Tone, string>> = { question: '👉', good: '✓', warn: '⚠', bad: '⚠' };
 /** Grey help tags get the same icon as the button that asked for them. */
-const TAG_ICON: Record<string, string> = { Pista: '💡', Proposta: '💡', 'El teu pla': '🧭', 'Pla del rival': '👀', Final: '📘' };
+const TAG_ICON: Record<string, string> = { Pista: '💡', Proposta: '💡', 'El teu pla': '🧭', 'Pla del rival': '👀', 'Guia de finals': '📘' };
 /** Tag for a wrong answer: still a question (blue), but clearly «try again». */
 export const RETRY = 'Torna-hi';
 /** Tag for a right answer. */

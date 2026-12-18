@@ -172,7 +172,7 @@ const turnActions = (): Action[] => [
 function showGuide() {
   youSay('Com es juga aquest final?');
   const g = endgameGuide(game.fen(), you);
-  if (g) say({ title: g.title, text: g.text, tone: 'neutral', tag: 'Final' });
+  if (g) say({ title: g.title, text: g.text, tone: 'neutral', tag: 'Guia de finals' });
   turnBox();
 }
 let lastEndgame: EndgameKind | null = null;
