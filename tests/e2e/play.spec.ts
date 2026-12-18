@@ -305,3 +305,24 @@ test('quan acaba la partida, la puc revisar pas a pas', async ({ page }) => {
   await expect(title(page)).toHaveText('Revisió a punt', { timeout: 20_000 });
   await expect(page.locator('.modes button[data-mode=review]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('es poden amagar les jugades durant la partida i la preferència es manté', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 1366 });
+  await page.goto('./?pausa=0');
+  await expect(page.locator('#moves')).toBeVisible();
+  await page.locator('#menu-btn').click();
+  const sw = page.locator('#show-moves');
+  await expect(sw).toBeChecked();
+  await sw.uncheck();
+  await page.locator('#menu button[value=close]').click();
+  await expect(page.locator('#moves')).toBeHidden();
+  await expect(page.locator('#moves-title')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#moves')).toBeHidden();
+  // During a game the toolbar (desfés, gira…) stays; only the list goes.
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await expect(page.locator('#toolbar button').first()).toBeVisible();
+  await expect(page.locator('#moves')).toBeHidden();
+  await page.screenshot({ path: 'test-results/ipad-sense-jugades.png' });
+});

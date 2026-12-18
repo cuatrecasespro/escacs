@@ -106,6 +106,9 @@ button { cursor: pointer; }
 .mode-name { display: none; }
 body[data-voice="0"] .listen { display: none; }
 body[data-typing="0"] .move-form { display: none; }
+body[data-mode="play"][data-moves="0"] :is(#moves-title, #chart, #moves) { display: none; }
+body[data-mode="play"][data-moves="0"] .panel-head { justify-content: flex-start; }
+body[data-mode="play"][data-moves="0"] .panel:has(#toolbar:empty) { display: none; }
 
 .menu { margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(360px, 92vw); border: 0; padding: 0; background: var(--surface); box-shadow: -8px 0 30px rgb(0 0 0 / .18); }
 .menu::backdrop { background: rgb(20 30 25 / .35); }

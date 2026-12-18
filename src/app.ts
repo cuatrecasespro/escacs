@@ -177,6 +177,13 @@ typing.checked = storedTyping ? storedTyping === '1' : !matchMedia('(pointer: co
 applyTyping(typing.checked);
 typing.addEventListener('change', () => { localStorage.setItem('escac.typing', typing.checked ? '1' : '0'); applyTyping(typing.checked); });
 
+const showMoves = $<HTMLInputElement>('show-moves');
+const applyShowMoves = (on: boolean) => { document.body.dataset.moves = on ? '1' : '0'; };
+// Default: shown. Hiding it only affects play mode: in review the list is how you navigate.
+showMoves.checked = localStorage.getItem('escac.showMoves') !== '0';
+applyShowMoves(showMoves.checked);
+showMoves.addEventListener('change', () => { localStorage.setItem('escac.showMoves', showMoves.checked ? '1' : '0'); applyShowMoves(showMoves.checked); });
+
 /* Theme: automatic (follows the device), light or dark. */
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(t: string) {
