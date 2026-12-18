@@ -554,12 +554,13 @@ export function setPlayers(top: string, bottom: string, thinking: 'top' | 'botto
     el.classList.toggle('thinking', busy);
     el.textContent = name;
     if (turn === side) {
-      // Your move: a small pulsing dot (blue = the coach asks you to do something).
-      const p = document.createElement('span');
-      p.className = 'turn-pulse';
-      p.setAttribute('role', 'img');
-      p.setAttribute('aria-label', 'et toca moure');
-      el.append(p);
+      // Your move: the same dots as the rival's, in blue (blue = the coach asks you to do something).
+      const d = document.createElement('span');
+      d.className = 'dots you';
+      d.innerHTML = '<i></i><i></i><i></i>';
+      d.setAttribute('role', 'img');
+      d.setAttribute('aria-label', 'et toca moure');
+      el.append(d);
     }
     if (busy) {
       const d = document.createElement('span');
