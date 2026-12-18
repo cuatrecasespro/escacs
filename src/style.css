@@ -156,7 +156,7 @@ body[data-mode="play"][data-moves="0"] .panel:has(#toolbar:empty) { display: non
 .board { width: 100%; aspect-ratio: 1; border-radius: 6px; box-shadow: var(--shadow); }
 .board cg-container, .board cg-board { border-radius: 6px; }
 .board.asking cg-board { cursor: crosshair; }
-.player { width: min(100%, calc(100dvh - 250px) + 26px); padding-left: 26px; font-weight: 600; color: var(--muted); min-height: 1.5em; }
+.player { width: min(100%, calc(100dvh - 250px) + 26px); padding-left: 26px; font-weight: 600; color: var(--muted); min-height: 1.5em; display: flex; align-items: center; gap: 10px; }
 
 /* evaluation bar */
 .evalbar {

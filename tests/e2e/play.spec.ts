@@ -326,3 +326,17 @@ test('es poden amagar les jugades durant la partida i la preferència es manté'
   await expect(page.locator('#moves')).toBeHidden();
   await page.screenshot({ path: 'test-results/ipad-sense-jugades.png' });
 });
+
+test('mentre el rival pensa, es veu també al costat del seu nom', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 2500));
+  await waitYourTurn(page);
+  await expect(page.locator('#player-top .dots')).toHaveCount(0);
+  await type(page, 'Ab5');
+  await expect(page.locator('#player-top .dots')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#player-top')).toContainText('Stockfish');
+  await expect(page.locator('#player-bottom .dots')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/rival-pensant.png' });
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 40_000 });
+  await expect(page.locator('#player-top .dots')).toHaveCount(0);
+});

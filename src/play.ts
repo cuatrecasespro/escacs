@@ -130,10 +130,19 @@ function renderAll(shapes = [] as ReturnType<typeof arrow>[], movable = false, m
   const moves = history();
   board.show({ fen: game.fen(), lastMove: moves.at(-1) ?? null, movable: movable ? you : null, onMove: movable ? userMove : undefined, shapes, marks });
   renderMoves(moves, quality, moves.length);
-  const rival = `Stockfish · ${level().name}`;
-  if (board.orientation === you) setPlayers(rival, 'Tu'); else setPlayers('Tu', rival);
+  renderPlayers();
   toolbar();
 }
+
+/** Names around the board; while the rival searches, dots next to its name. */
+function renderPlayers() {
+  const rival = `Stockfish · ${level().name}`;
+  const top = board.orientation === you;
+  const busy = rivalThinking === token && phase === 'rival' ? (top ? 'top' : 'bottom') : null;
+  if (top) setPlayers(rival, 'Tu', busy); else setPlayers('Tu', rival, busy);
+}
+/** Token of the rival search in progress (stale after a new game/undo). */
+let rivalThinking = -1;
 
 function toolbar() {
   setToolbar([
@@ -678,11 +687,20 @@ async function rivalMove() {
   const thinking = say({ title: 'El rival està pensant', tone: 'thinking', quiet: true, actions: [] });
   const lv = level();
   const before = game.fen();
+  // Also next to the rival's name: the chat line may be scrolled out of sight.
+  rivalThinking = t;
+  renderPlayers();
   // The engine searches while the learner finishes reading; the move comes after both.
-  const [r] = await Promise.all([
-    engines().rival.search(before, { movetime: lv.movetime, skill: lv.skill, elo: lv.elo }),
-    readPause(thinking, live(t), RIVAL_PAUSE),
-  ]);
+  let r;
+  try {
+    [r] = await Promise.all([
+      engines().rival.search(before, { movetime: lv.movetime, skill: lv.skill, elo: lv.elo }),
+      readPause(thinking, live(t), RIVAL_PAUSE),
+    ]);
+  } finally {
+    if (rivalThinking === t) rivalThinking = -1;
+    if (t === token) renderPlayers();
+  }
   if (t !== token || !r.best) return;
   const m = game.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] });
   quality[history().length - 1] = null;

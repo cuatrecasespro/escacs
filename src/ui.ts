@@ -542,9 +542,22 @@ export function setEval(whiteCp: number | null) {
   bar.classList.toggle('flipped', board.orientation === 'b');
 }
 
-export function setPlayers(top: string, bottom: string) {
-  $('player-top').textContent = top;
-  $('player-bottom').textContent = bottom;
+/** Player names above/below the board; `thinking` shows animated dots next to that player. */
+export function setPlayers(top: string, bottom: string, thinking: 'top' | 'bottom' | null = null) {
+  for (const [side, name] of [['top', top], ['bottom', bottom]] as const) {
+    const el = $(`player-${side}`);
+    const busy = thinking === side;
+    el.classList.toggle('thinking', busy);
+    el.textContent = name;
+    if (busy) {
+      const d = document.createElement('span');
+      d.className = 'dots';
+      d.innerHTML = '<i></i><i></i><i></i>';
+      d.setAttribute('role', 'img');
+      d.setAttribute('aria-label', 'està pensant');
+      el.append(d);
+    }
+  }
 }
 
 /** A small evaluation chart; click to jump to a ply. */
