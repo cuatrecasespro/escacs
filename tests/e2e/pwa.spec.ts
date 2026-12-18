@@ -7,7 +7,7 @@ test('la PWA controla la pàgina i les dependències també sense xarxa',async({
  expect(m.display).toBe('standalone'); expect(m.icons.map((i:{sizes:string})=>i.sizes)).toContain('512x512');
  expect(m.icons.some((i:{purpose:string})=>i.purpose==='maskable')).toBe(true);
  // iPhone/iPad ignore the manifest icons on «Afegeix a la pantalla d'inici»: they need apple-touch-icon.
- for(const sel of ['link[rel=apple-touch-icon]','link[rel=icon][type="image/svg+xml"]']){
+ for(const sel of ['link[rel=apple-touch-icon]','link[rel=icon]']){
   const href=await page.locator(sel).getAttribute('href');
   const r=await page.request.get(href!);expect(r.ok()).toBe(true);
  }
