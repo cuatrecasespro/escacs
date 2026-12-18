@@ -14,7 +14,7 @@ import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
-  arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
+  CORRECT, RETRY, arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice,
 } from './ui';
 
@@ -264,15 +264,15 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
     if (correct) {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
-      say({ title: 'Exacte!', text: q.answer, tone: 'good', options: [] });
+      say({ title: 'Exacte!', text: q.answer, tone: 'good', tag: CORRECT, options: [] });
       then(true);
       if (keepBoard) turnBox();
     } else if (++tries < 2) {
-      say({ title: 'No ben bé. Torna-hi.', tone: 'question', options: choices() });
+      say({ title: 'No ben bé. Torna-hi.', tone: 'question', tag: RETRY, options: choices() });
     } else {
       for (const s of q.squares) marks[s] = 'target';
       if (keepBoard) board.annotate([], marks);
-      say({ title: 'Mira-ho així', text: q.answer, tone: 'warn', options: [] });
+      say({ title: 'Mira-ho així', text: q.answer, tone: 'neutral', tag: 'Resposta', options: [] });
       then(false);
       if (keepBoard) turnBox();
     }
@@ -301,15 +301,15 @@ async function giveHint(fromChip = false) {
       ? 'Hi ha una jugada forçant. Repassa tots els escacs i totes les captures que tens.'
       : mine.length ? `Compte: ${PIECE[mine[0]!.type][0]} ${fromSq(mine[0]!.square)} pot caure. Protegeix-ho o fes alguna cosa més forta.`
       : 'No hi ha res urgent. Pensa un pla: quina peça fa menys feina, i on estaria millor?';
-    say({ title: 'Pista 1', text, tone: 'question', tag: 'Pista' });
+    say({ title: 'Pista 1', text, tone: 'neutral', tag: 'Pista' });
     turnBox();
   } else if (hint === 2) {
     board.annotate([], { [move.from]: 'hint' });
-    say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'question', tag: 'Pista' });
+    say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'neutral', tag: 'Pista' });
     turnBox();
   } else {
     board.annotate([arrow(move.from, move.to, 'green')], {});
-    say({ title: 'La meva proposta', text: explainBest(fen, best.uci, you), tone: 'good', tag: 'Proposta' });
+    say({ title: 'La meva proposta', text: explainBest(fen, best.uci, you), tone: 'neutral', tag: 'Proposta' });
     turnBox();
   }
 }
@@ -442,7 +442,7 @@ async function userMove(move: Move) {
     return;
   }
   const praise: Record<Quality, string> = {
-    best: 'Molt bé! És la millor jugada.', excellent: 'Molt bona jugada.', good: 'Bona jugada.',
+    best: 'És la millor jugada.', excellent: 'Molt bona jugada.', good: 'Bona jugada.',
     inaccuracy: '', mistake: 'Aquesta jugada et costa avantatge.', blunder: 'Aquesta jugada et pot sortir cara.',
   };
   if (isSlip(q)) {
@@ -488,8 +488,10 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
   const reveal = (found: boolean) => {
     phase = 'paused';
     board.show({ fen: after, lastMove: move, shapes: [arrow(reply.from, reply.to, 'red')] });
+    // The answer and the move are judged apart: a right answer is green even if the move was bad.
+    if (found) say({ title: 'Exacte, ho has vist!', tone: 'good', tag: CORRECT, quiet: true });
     say({
-      title: found ? 'Exacte, ho has vist!' : 'Mira què pot fer el rival',
+      title: found ? 'Per això era un error' : 'Mira què pot fer el rival',
       text: [explainRefutation(after, refutation, you), evalPhrase(played.score, before.split(' ')[1] === 'w', you)],
       tone: 'warn', badge, status: 'Pausa',
       actions: [
@@ -509,7 +511,7 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
       if (sq === reply.from || sq === reply.to) { reveal(true); return; }
       if (++tries >= 2) { reveal(false); return; }
       board.annotate([], { [sq]: 'wrong' });
-      say({ title: 'No és aquesta', text: 'Busca una peça del rival que pugui capturar, fer escac o atacar alguna cosa grossa. Prova-ho una altra vegada.', tone: 'question', status: 'Pregunta' });
+      say({ title: 'No és aquesta', text: 'Busca una peça del rival que pugui capturar, fer escac o atacar alguna cosa grossa. Prova-ho una altra vegada.', tone: 'question', tag: RETRY });
     },
   });
   say({
@@ -533,8 +535,9 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
   const reveal = (found: boolean) => {
     phase = 'paused';
     board.show({ fen: before, shapes: [arrow(missed.from, missed.to, 'green')] });
+    if (found) say({ title: 'Exacte, aquesta!', tone: 'good', tag: CORRECT, quiet: true });
     say({
-      title: found ? 'Exacte, aquesta!' : 'Mira-ho',
+      title: found ? 'Era la captura que et deixaves' : 'Mira-ho',
       text: [`${sanCa(missed.san)} capturava ${target}.`, explainBest(before, best.uci, you)],
       tone: 'warn', badge, status: 'Pausa',
       actions: [
@@ -552,7 +555,7 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
       if (sq === missed.to || sq === missed.from) { reveal(true); return; }
       if (++tries >= 2) { reveal(false); return; }
       board.annotate([], { [sq]: 'wrong' });
-      say({ title: 'No és aquesta', text: 'Mira quines peces del rival estan atacades i no tenen prou defensa.', tone: 'question', status: 'Pregunta' });
+      say({ title: 'No és aquesta', text: 'Mira quines peces del rival estan atacades i no tenen prou defensa.', tone: 'question', tag: RETRY });
     },
   });
   say({

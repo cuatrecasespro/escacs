@@ -4,7 +4,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Color, type Move, type Square } from 'chess.js';
-import { QUALITY, legalDests, winPercent, type Quality } from './analysis';
+import { QUALITY, isSlip, legalDests, winPercent, type Quality } from './analysis';
 import { sanCa } from './chessca';
 import { speak, speechText, stop as stopVoice } from './audio';
 
@@ -120,7 +120,19 @@ function post(el: HTMLElement, notify = true) {
   if (notify) updateNudge();
 }
 
-const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte' };
+/**
+ * One meaning per colour: blue = it's your turn to do something (questions, retries, «Et toca a tu»,
+ * every button and your own replies), green = you did it right, amber = careful (your mistake or a
+ * danger on the board), neutral = the coach explains. The move quality is only a small label.
+ */
+const TAG: Partial<Record<Tone, string>> = { question: 'Pregunta per a tu', good: 'Molt bé', warn: 'Compte', bad: 'Compte' };
+const ICON: Partial<Record<Tone, string>> = { question: '👉', good: '✓', warn: '⚠', bad: '⚠' };
+/** Tag for a wrong answer: still a question (blue), but clearly «try again». */
+export const RETRY = 'Torna-hi';
+/** Tag for a right answer. */
+export const CORRECT = 'Correcte';
+/** The quality label's colour group: green good, amber slip, red blunder. */
+const qualityGroup = (q?: Quality) => (!q ? '' : q === 'blunder' ? 'bad' : isSlip(q) ? 'warn' : 'good');
 
 /** Reading time for the text the learner hasn't read yet (slow readers: children, older adults). */
 function readingMs() {
@@ -226,19 +238,24 @@ export function say(m: Say): HTMLElement {
   bubble.dataset.tone = m.tone ?? 'neutral';
   const tag = m.tag ?? TAG[m.tone ?? 'neutral'];
   if (m.badge || tag) {
+    // One line: «✓ Molt bé · La millor» — what the message means, then the move's quality.
     const head = document.createElement('div');
     head.className = 'msg-head';
+    if (tag) {
+      const t = document.createElement('span');
+      t.className = 'tag';
+      const icon = tag === RETRY ? '↺' : tag === CORRECT ? '✓' : ICON[m.tone ?? 'neutral'];
+      if (icon) t.dataset.icon = icon;
+      t.textContent = tag;
+      head.append(t);
+    }
     if (m.badge) {
       const b = document.createElement('span');
       b.className = 'badge';
       b.dataset.quality = m.badge.quality ?? '';
-      b.textContent = m.badge.quality ? `${QUALITY[m.badge.quality].symbol}  ${m.badge.label}` : m.badge.label;
+      b.dataset.group = qualityGroup(m.badge.quality);
+      b.textContent = m.badge.label;
       head.append(b);
-    } else if (tag) {
-      const t = document.createElement('span');
-      t.className = 'tag';
-      t.textContent = tag;
-      head.append(t);
     }
     bubble.append(head);
   }
@@ -337,7 +354,7 @@ export function setActions(actions: Action[], label?: string, variant?: 'turn', 
     bubble.dataset.tone = 'question';
     const head = document.createElement('div');
     head.className = 'msg-head';
-    head.innerHTML = '<span class="tag">Et toca a tu</span>';
+    head.innerHTML = '<span class="tag" data-icon="👉">Et toca a tu</span>';
     const title = document.createElement('p');
     title.className = 'msg-title';
     title.textContent = label ?? '';

@@ -9,7 +9,7 @@ import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { engines, toUci } from './engine';
 import { newId, saveGame } from './library';
-import { arrow, board, button, clearChat, renderChart, renderMoves, revealBoard, say, setEval, setPlayers, setToolbar, youSay, type Action } from './ui';
+import { RETRY, arrow, board, button, clearChat, renderChart, renderMoves, revealBoard, say, setEval, setPlayers, setToolbar, youSay, type Action } from './ui';
 
 interface Loaded {
   moves: Move[];
@@ -184,7 +184,7 @@ function summary() {
       `Les teves jugades: ${n(count('best') + count('excellent'), 'molt bona', 'molt bones')}, ${n(count('good'), 'bona', 'bones')}, ${n(count('inaccuracy'), 'imprecisió', 'imprecisions')}, ${n(count('mistake'), 'error', 'errors')} i ${n(count('blunder'), 'error greu', 'errors greus')}.`,
       keys.length ? `M’aturaré en ${keys.length} ${keys.length === 1 ? 'moment clau' : 'moments clau'} per fer-te una pregunta abans de mostrar què vas jugar.` : 'No hi ha cap moment clau: has jugat molt bé!',
     ],
-    tone: 'good',
+    tone: 'neutral',
     actions: [
       ...(keys.length ? [{ label: 'Ves al primer moment clau', run: () => goTo(keys[0]!), kind: 'primary' as const, id: 'first-key' }] : []),
       { label: 'Repassa-la des del principi', run: () => goTo(0), kind: keys.length ? 'secondary' : 'primary' },
@@ -340,7 +340,7 @@ function ask(i: number) {
       text = `Mira ${PIECE[bm.piece][0]} ${fromSq(bm.from)}.`;
       draw([], { [bm.from]: 'hint' }, true, tryMove);
     }
-    say({ title: `Pista ${hints}`, text, tone: 'question', actions: actions(), status: 'Pregunta' });
+    say({ title: `Pista ${hints}`, text, tone: 'neutral', tag: 'Pista', actions: actions() });
   }
 
   function reveal() {
@@ -349,7 +349,7 @@ function ask(i: number) {
     const b = best.uci[0]!;
     draw([arrow(b.slice(0, 2), b.slice(2, 4), 'green')]);
     say({
-      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci)), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'good',
+      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci)), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'neutral', tag: 'Resposta',
       actions: [{ label: 'Mostra què vaig jugar ▶', run: () => goTo(i + 1), kind: 'primary', id: 'next' }],
     });
   }
@@ -364,7 +364,7 @@ function ask(i: number) {
       say({
         title: 'Aquesta és la de la partida',
         text: [reply?.uci.length ? explainRefutation(after, reply.uci, d.you) : 'Aquesta jugada no era la millor.', 'Busca’n una altra.'],
-        tone: 'warn', actions: actions(), status: 'Pregunta',
+        tone: 'question', tag: RETRY, actions: actions(),
       });
       return;
     }
@@ -394,7 +394,7 @@ function ask(i: number) {
     say({
       title: tries >= 2 ? 'Tampoc. Vols veure-la?' : 'Aquesta tampoc',
       text: [explainRefutation(after, line.uci.slice(1), d.you), 'Torna-ho a provar.'],
-      badge: { label: QUALITY[q].label, quality: q }, tone: 'warn', actions: actions(), status: 'Pregunta',
+      badge: { label: QUALITY[q].label, quality: q }, tone: 'question', tag: RETRY, actions: actions(),
     });
   }
 }

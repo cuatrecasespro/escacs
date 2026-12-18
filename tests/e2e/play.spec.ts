@@ -29,8 +29,15 @@ test('m’atura abans de respondre un error greu, em pregunta i em deixa desfer'
   await expect(coach(page)).not.toContainText('Rxf7'); // la resposta no es revela abans de preguntar
   await type(page, 'a6'); // una casella equivocada
   await expect(title(page)).toHaveText('No és aquesta');
+  // Una resposta equivocada continua sent blava (et toca a tu), però diu «Torna-hi».
+  await expect(page.locator('#chat > .msg.from-coach').last().locator('.tag')).toHaveText('Torna-hi');
   await type(page, 'e8');
-  await expect(title(page)).toHaveText('Exacte, ho has vist!');
+  // L'encert (verd) i l'error de la jugada (taronja) van en bombolles separades.
+  const right = page.locator('#chat > .msg.from-coach', { hasText: 'Exacte, ho has vist!' });
+  await expect(right).toHaveAttribute('data-tone', 'good');
+  await expect(right.locator('.tag')).toHaveText('Correcte');
+  await expect(title(page)).toHaveText('Per això era un error');
+  await expect(page.locator('#chat > .msg.from-coach').last()).toHaveAttribute('data-tone', 'warn');
   await expect(coach(page)).toContainText('perds material (dama)');
   await page.getByRole('button', { name: 'Desfés i busca una altra jugada' }).click();
   await expect(title(page)).toHaveText('Torna-hi');
@@ -45,7 +52,8 @@ test('si no recupero una peça, em pregunta què podia capturar', async ({ page 
   await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 30_000 });
   await expect(coach(page)).toContainText('hi havia alguna cosa per capturar?');
   await type(page, 'f3');
-  await expect(title(page)).toHaveText('Exacte, aquesta!');
+  await expect(page.locator('#chat > .msg.from-coach', { hasText: 'Exacte, aquesta!' })).toHaveAttribute('data-tone', 'good');
+  await expect(title(page)).toHaveText('Era la captura que et deixaves');
   await expect(coach(page)).toContainText('capturava l’alfil de f3');
   await page.getByRole('button', { name: 'Desfés i juga-la' }).click();
   await expect(title(page)).toHaveText('Torna-hi');
@@ -147,7 +155,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.locator('#menu-btn').click();
   await expect(page.locator('#menu .legend')).toHaveCount(0);
   await page.getByRole('button', { name: /Què vol dir cada color/ }).click();
-  await expect(page.locator('#legend-dialog .legend')).toContainText('L’entrenador et demana alguna cosa');
+  await expect(page.locator('#legend-dialog .legend')).toContainText('Blau · Et toca a tu');
 });
 
 test('«Què era millor?» torna enrere al tauler i el rival espera fins a «Entès»', async ({ page }) => {
@@ -217,6 +225,8 @@ test('si «El rival està pensant» queda a sota, un botó ho indica i hi porta'
 });
 
 test('una sola fletxa ↓: quieta si a sota només hi ha text ja llegit', async ({ page }) => {
+  // Premissa: al principi tota la conversa cap a la pantalla (i, per tant, ja s'ha llegit).
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await waitYourTurn(page);
   await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '150px'; c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); });
