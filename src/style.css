@@ -279,6 +279,9 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 .badge[data-group="good"] { color: var(--tag-good); }
 .badge[data-group="warn"] { color: var(--amber); }
 .badge[data-group="bad"] { color: var(--red); }
+.badge .meter { display: inline-flex; gap: 1px; margin-right: 6px; letter-spacing: 0; font-size: 1.1rem; line-height: 1; vertical-align: -2px; }
+.badge .meter i { font-style: normal; }
+.badge .meter i.off { opacity: .6; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions-label { width: 100%; font-size: .88rem; color: var(--muted); font-weight: 600; }

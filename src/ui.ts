@@ -132,6 +132,8 @@ export const RETRY = 'Torna-hi';
 /** Tag for a right answer. */
 export const CORRECT = 'Correcte';
 /** The quality label's colour group: green good, amber slip, red blunder. */
+/** How good (stars) or how serious (dots) a move is, out of 3. */
+const LEVEL: Record<Quality, number> = { good: 1, excellent: 2, best: 3, inaccuracy: 1, mistake: 2, blunder: 3 };
 const qualityGroup = (q?: Quality) => (!q ? '' : q === 'blunder' ? 'bad' : isSlip(q) ? 'warn' : 'good');
 
 /** Reading time for the text the learner hasn't read yet (slow readers: children, older adults). */
@@ -248,9 +250,11 @@ export function say(m: Say): HTMLElement {
   const bubble = document.createElement('div');
   bubble.className = 'msg from-coach';
   bubble.dataset.tone = m.tone ?? 'neutral';
-  const tag = m.tag ?? TAG[m.tone ?? 'neutral'];
+  // A move rating already says «well done» or «careful»: no generic tag next to it.
+  // Questions keep theirs: it says what to do.
+  const tag = m.tag ?? (m.badge?.quality && m.tone !== 'question' ? undefined : TAG[m.tone ?? 'neutral']);
   if (m.badge || tag) {
-    // One line: «✓ Molt bé · La millor» — what the message means, then the move's quality.
+    // One line: «👉 Pregunta per a tu · ●●● Error greu» — what the message means, then the move's rating.
     const head = document.createElement('div');
     head.className = 'msg-head';
     if (tag) {
@@ -266,7 +270,22 @@ export function say(m: Say): HTMLElement {
       b.className = 'badge';
       b.dataset.quality = m.badge.quality ?? '';
       b.dataset.group = qualityGroup(m.badge.quality);
-      b.textContent = m.badge.label;
+      const level = m.badge.quality ? LEVEL[m.badge.quality] : 0;
+      if (level) {
+        // Stars for good moves (1–3), dots for slips (1–3 = how serious): filled ones show the level.
+        const meter = document.createElement('span');
+        meter.className = 'meter';
+        meter.setAttribute('aria-hidden', 'true');
+        const [on, off] = isSlip(m.badge.quality!) ? ['●', '○'] : ['★', '☆'];
+        for (let i = 1; i <= 3; i++) {
+          const s = document.createElement('i');
+          s.textContent = i <= level ? on : off;
+          if (i > level) s.className = 'off';
+          meter.append(s);
+        }
+        b.append(meter);
+      }
+      b.append(m.badge.label);
       head.append(b);
     }
     bubble.append(head);

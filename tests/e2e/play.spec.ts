@@ -13,6 +13,10 @@ test('partida sencera: jugo, Stockfish respon i l’entrenador valora la jugada'
   await waitYourTurn(page);
   // Una jugada bona també s'explica: què fa i per què t'ajuda.
   await expect(page.locator('#chat .msg.from-coach', { hasText: 'Per què t’ajuda' }).first()).toBeVisible();
+  // Una jugada bona: estrelles (1 a 3) i cap «Molt bé» repetit.
+  const praised = page.locator('#chat .msg.from-coach', { hasText: 'Per què t’ajuda' }).first();
+  await expect(praised.locator('.badge .meter i')).toHaveCount(3);
+  await expect(praised.locator('.tag')).toHaveCount(0);
   await expect(page.locator('#moves .mv').first()).toContainText('e4');
   await expect(page.locator('#moves .q').first()).toBeVisible();
   // La partida es conserva si es recarrega la pàgina.
@@ -26,6 +30,8 @@ test('m’atura abans de respondre un error greu, em pregunta i em deixa desfer'
   await type(page, 'Dxf7+');
   await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 20_000 });
   await expect(coach(page)).toContainText('Error greu');
+  // La gravetat amb punts (3 de 3 per a un error greu), sense «Compte» genèric al costat.
+  await expect(page.locator('#chat > .msg.from-coach').last().locator('.badge .meter i:not(.off)')).toHaveCount(3);
   await expect(coach(page)).not.toContainText('Rxf7'); // la resposta no es revela abans de preguntar
   await type(page, 'a6'); // una casella equivocada
   await expect(title(page)).toHaveText('No és aquesta');
