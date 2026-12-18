@@ -82,6 +82,10 @@ test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => 
   await waitYourTurn(page);
   await page.getByRole('button', { name: 'Una pista' }).click();
   await expect(title(page)).toHaveText('Pista 1', { timeout: 20_000 });
+  // Ajuda demanada: neutra, amb l'etiqueta i la icona del botó.
+  const hint = page.locator('#chat > .msg.from-coach').last();
+  await expect(hint).toHaveAttribute('data-tone', 'neutral');
+  await expect(hint.locator('.tag')).toHaveAttribute('data-icon', '💡');
 });
 
 test('proposa un pla amb passos explicats', async ({ page }) => {
@@ -89,6 +93,7 @@ test('proposa un pla amb passos explicats', async ({ page }) => {
   await waitYourTurn(page);
   await page.getByRole('button', { name: 'Quin pla tinc?' }).click();
   await expect(title(page)).toHaveText(/^El teu pla: /, { timeout: 30_000 });
+  await expect(page.locator('#chat > .msg.from-coach').last().locator('.tag')).toHaveAttribute('data-icon', '🧭');
   await expect(coach(page)).toContainText('Si el rival només esperés, podries fer:');
   await expect(coach(page)).toContainText('1. ');
   await expect(coach(page)).toContainText(/El rival no es quedarà quiet: respondria/);

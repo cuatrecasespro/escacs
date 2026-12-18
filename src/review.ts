@@ -293,7 +293,7 @@ async function planHere() {
   draw(plan.steps.map((s, k) => arrow(s.move.from, s.move.to, (['green', 'blue', 'yellow', 'yellow'] as const)[k]!)));
   const yours = side === d.you;
   const goal = plan.goal.title.charAt(0).toLowerCase() + plan.goal.title.slice(1);
-  say({ title: yours ? `El pla: ${goal}` : `El rival volia ${goal}`, text: planText(plan, d.you).filter((x) => x !== 'Com ho pots impedir?'), tone: yours ? 'good' : 'warn' });
+  say({ title: yours ? `El pla: ${goal}` : `El rival volia ${goal}`, text: planText(plan, d.you).filter((x) => x !== 'Com ho pots impedir?'), tone: 'neutral', tag: yours ? 'El teu pla' : 'Pla del rival' });
 }
 
 const replayNext = (fen: string, uci: string[], m: Move) => (uci[0] === toUci(m) ? nextOwn(replay(fen, uci.slice(0, 3))) : null);

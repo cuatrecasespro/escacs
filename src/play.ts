@@ -172,7 +172,7 @@ const turnActions = (): Action[] => [
 function showGuide() {
   youSay('Com es juga aquest final?');
   const g = endgameGuide(game.fen(), you);
-  if (g) say({ title: g.title, text: g.text, tone: 'neutral' });
+  if (g) say({ title: g.title, text: g.text, tone: 'neutral', tag: 'Final' });
   turnBox();
 }
 let lastEndgame: EndgameKind | null = null;
@@ -378,8 +378,9 @@ async function showPlan(fen: string, side: Color, t: number) {
   say({
     title: side === you ? `El teu pla: ${lower(plan.goal.title)}` : `El rival vol ${lower(plan.goal.title)}`,
     text: planText(plan, you),
-    tone: side === you ? 'good' : 'warn',
-    tag: side === you ? 'El teu pla' : undefined,
+    // Help the learner asked for: neutral, recognisable by its tag (same icon as the button).
+    tone: 'neutral',
+    tag: side === you ? 'El teu pla' : 'Pla del rival',
   });
   turnBox();
 }
