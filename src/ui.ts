@@ -543,12 +543,24 @@ export function setEval(whiteCp: number | null) {
 }
 
 /** Player names above/below the board; `thinking` shows animated dots next to that player. */
-export function setPlayers(top: string, bottom: string, thinking: 'top' | 'bottom' | null = null) {
+export function setPlayers(top: string, bottom: string, thinking: 'top' | 'bottom' | null = null, turn: 'top' | 'bottom' | null = null) {
   for (const [side, name] of [['top', top], ['bottom', bottom]] as const) {
     const el = $(`player-${side}`);
     const busy = thinking === side;
+    // Unchanged: keep the elements so their animations don't restart on every redraw.
+    const key = `${name}|${busy}|${turn === side}`;
+    if (el.dataset.key === key) continue;
+    el.dataset.key = key;
     el.classList.toggle('thinking', busy);
     el.textContent = name;
+    if (turn === side) {
+      // Your move: a small pulsing dot (blue = the coach asks you to do something).
+      const p = document.createElement('span');
+      p.className = 'turn-pulse';
+      p.setAttribute('role', 'img');
+      p.setAttribute('aria-label', 'et toca moure');
+      el.append(p);
+    }
     if (busy) {
       const d = document.createElement('span');
       d.className = 'dots';

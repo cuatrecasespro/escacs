@@ -241,6 +241,11 @@ body[data-voice="1"] .msg.from-coach { padding-right: 40px; }
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+.turn-pulse { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--q-accent); animation: turn-in .35s ease-out; }
+.turn-pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--q-accent); animation: turn-ring 1.6s ease-out infinite; }
+@keyframes turn-ring { 0% { transform: scale(1); opacity: .6; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes turn-in { from { transform: scale(0); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .turn-pulse, .turn-pulse::after { animation: none; } }
 /* The chat manages its own scroll position when messages are added at the top. */
 .chat, .chat * { overflow-anchor: none; }
 .reply { display: grid; gap: 10px; padding: 2px 0 6px; }

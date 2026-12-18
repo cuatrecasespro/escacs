@@ -130,16 +130,20 @@ function renderAll(shapes = [] as ReturnType<typeof arrow>[], movable = false, m
   const moves = history();
   board.show({ fen: game.fen(), lastMove: moves.at(-1) ?? null, movable: movable ? you : null, onMove: movable ? userMove : undefined, shapes, marks });
   renderMoves(moves, quality, moves.length);
+  youToMove = movable;
   renderPlayers();
   toolbar();
 }
+/** The board accepts your move right now (shown next to «Tu»). */
+let youToMove = false;
 
 /** Names around the board; while the rival searches, dots next to its name. */
 function renderPlayers() {
   const rival = `Stockfish · ${level().name}`;
   const top = board.orientation === you;
   const busy = rivalThinking === token && phase === 'rival' ? (top ? 'top' : 'bottom') : null;
-  if (top) setPlayers(rival, 'Tu', busy); else setPlayers('Tu', rival, busy);
+  const turn = youToMove && phase === 'you' ? (top ? 'bottom' : 'top') : null;
+  if (top) setPlayers(rival, 'Tu', busy, turn); else setPlayers('Tu', rival, busy, turn);
 }
 /** Token of the rival search in progress (stale after a new game/undo). */
 let rivalThinking = -1;
