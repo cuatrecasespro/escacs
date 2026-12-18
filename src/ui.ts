@@ -148,9 +148,15 @@ function seen(el: HTMLElement) {
   const v = viewport(), r = el.getBoundingClientRect();
   if (r.height > 0 && r.top < v.bottom - 6 && r.bottom > v.top) return true; // the line starts on screen
   // Nothing left to scroll: the learner is already at the end.
+  return nothingToScroll();
+}
+
+/** Neither the chat nor the page can scroll any further down. */
+function nothingToScroll() {
   const chat = $('chat');
   const chatEnd = chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 4;
-  const pageEnd = window.scrollY + screenBottom() >= document.documentElement.scrollHeight - 4;
+  const root = document.scrollingElement ?? document.documentElement;
+  const pageEnd = window.scrollY + Math.max(window.innerHeight, screenBottom()) >= root.scrollHeight - 4;
   return chatEnd && pageEnd;
 }
 
@@ -205,7 +211,9 @@ function updateNudge() {
     if (!el.dataset.read && r.bottom > v.bottom + 4) unreadBelow = true;
   }
   if (rivalThinking && !seen(rivalThinking)) unreadBelow = true;
-  const below = endOf() > v.bottom + 8;
+  // «Below» only if a scroll can still bring it up: in Safari (not installed), the browser bars
+  // cover the end of the page, so the end can be under them with nothing left to scroll.
+  const below = endOf() > v.bottom + 8 && !nothingToScroll();
   b.hidden = !below;
   b.classList.toggle('bounce', below && unreadBelow);
   b.setAttribute('aria-label', unreadBelow ? 'Hi ha missatges nous a sota: baixa' : 'Baixa una pantalla');
@@ -215,7 +223,11 @@ function pageDown() {
   const v = viewport();
   const step = Math.max(80, (v.bottom - v.top) * 0.75);
   const d = Math.min(endOf() - v.bottom + 12, step);
-  if (d > 0) v.by(d, true);
+  if (d <= 0) return;
+  // The chat is already at its end but the page still hides the bottom (browser bars): scroll the page.
+  const chat = $('chat');
+  if (chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 4) window.scrollTo({ top: window.scrollY + d, behavior: 'smooth' });
+  else v.by(d, true);
 }
 
 /** Coach message, added at the end of the conversation. Thinking messages show as a typing line instead. */
@@ -306,6 +318,9 @@ export function initChat() {
   for (const ev of ['wheel', 'touchmove']) chat.addEventListener(ev, () => requestAnimationFrame(manual), { passive: true });
   $('new-msgs').addEventListener('click', pageDown);
   window.addEventListener('resize', updateNudge);
+  // Safari's bars show and hide while scrolling: that changes the visible area without a page resize.
+  window.visualViewport?.addEventListener('resize', updateNudge);
+  window.visualViewport?.addEventListener('scroll', updateNudge);
   // Content added or answers shown: the button may need to appear.
   new MutationObserver(() => requestAnimationFrame(updateNudge)).observe(chat, { childList: true, subtree: true });
   // On a phone the conversation gets the rest of the screen under the board.
@@ -315,9 +330,12 @@ export function initChat() {
     const top = chat.getBoundingClientRect().top + window.scrollY;
     const h = Math.round((window.visualViewport?.height ?? window.innerHeight) - top - 14);
     chat.style.setProperty('--chat-h', `${Math.max(h, 220)}px`);
+    // The box just changed size (e.g. Safari's bars hid): what is «below» has changed too.
+    requestAnimationFrame(updateNudge);
   };
   fit();
   window.addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('resize', fit);
   new ResizeObserver(fit).observe(document.querySelector('.board-row')!);
 }
 

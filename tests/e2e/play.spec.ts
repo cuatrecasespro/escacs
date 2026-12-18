@@ -355,3 +355,35 @@ test('al costat dels noms: et toca a tu / el rival està pensant', async ({ page
   await waitYourTurn(page);
   await expect(page.locator('#player-bottom .dots.you')).toBeVisible();
 });
+
+test('mòbil al navegador: a baix de tot, la fletxa ↓ desapareix', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  // Safari sense instal·lar: la barra inferior del navegador tapa ~80 px de la pàgina.
+  await page.addInitScript(() => {
+    const vv = window.visualViewport!;
+    Object.defineProperty(vv, 'height', { get: () => window.innerHeight - 80 });
+  });
+  await page.goto(fenUrl('rnbqkb1r/pppp1ppp/5n2/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await type(page, 'Dxf7+');
+  await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 20_000 });
+  // A baix de tot de la conversa i de la pàgina: ja no hi ha res més per baixar.
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#chat').evaluate((c) => { c.scrollTop = c.scrollHeight; c.dispatchEvent(new Event('scroll')); });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+  }
+  await expect(page.locator('#new-msgs')).toBeHidden();
+  // Tornant a dalt de la conversa, la fletxa torna i porta cap avall.
+  await page.locator('#chat').evaluate((c) => { c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); });
+  await expect(page.locator('#new-msgs')).toBeVisible();
+  // Safari sense instal·lar: la caixa de la conversa pot quedar en part sota les barres del navegador.
+  // Amb la conversa al final, la fletxa fa baixar la pàgina i, quan ja no queda res, desapareix.
+  await page.locator('#chat').evaluate((c) => { c.style.maxHeight = '620px'; c.style.minHeight = '620px'; c.scrollTop = c.scrollHeight; c.dispatchEvent(new Event('scroll')); });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  for (let i = 0; i < 6 && await page.locator('#new-msgs').isVisible(); i++) {
+    await page.locator('#new-msgs').click({ force: true });
+    await page.waitForTimeout(700);
+  }
+  await expect(page.locator('#new-msgs')).toBeHidden();
+});

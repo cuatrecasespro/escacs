@@ -123,7 +123,7 @@ body[data-mode="play"][data-moves="0"] .panel:has(#toolbar:empty) { display: non
 .legend span { color: var(--muted); }
 .legend strong { color: var(--ink); }
 .sw { flex: none; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; border: 1px solid rgb(0 0 0 / .08); }
-.sw.question { background: var(--bubble-q); box-shadow: inset 4px 0 var(--q-accent); } .sw.good { background: var(--bubble); box-shadow: inset 4px 0 var(--tag-good); } .sw.warn { background: var(--bubble); box-shadow: inset 4px 0 var(--amber); } .sw.neutral { background: var(--bubble); } .sw.you { background: var(--blue-fill); }
+.sw.question { background: var(--bubble-q); } .sw.good { background: var(--tag-good); } .sw.warn { background: var(--amber); } .sw.neutral { background: var(--bubble); } .sw.you { background: var(--blue-fill); }
 .sw.example { background: repeating-conic-gradient(var(--sq-dark-x) 0 25%, var(--sq-light-x) 0 50%); background-size: 50% 50%; }
 .menu-item:hover { background: var(--green-soft); border-color: var(--green-2); }
 
@@ -221,12 +221,9 @@ cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, trans
 .msg { position: relative; max-width: 92%; padding: 10px 14px; border-radius: 16px; line-height: 1.5; font-size: 1.02rem; }
 .msg p + p { margin-top: 6px; }
 /* Coach colours, one meaning each: blue = your turn to act (the only tinted bubble), green = well done,
-   amber = careful, neutral = explanation. Green and amber are a stripe + label, never a muddy fill. */
-.msg.from-coach { align-self: flex-start; background: var(--bubble); border-top-left-radius: 4px; display: grid; gap: 4px; border-left: 4px solid transparent; }
-.msg.from-coach[data-tone="good"] { border-left-color: var(--tag-good); }
-.msg.from-coach[data-tone="warn"] { border-left-color: var(--amber); }
-.msg.from-coach[data-tone="bad"] { border-left-color: var(--red); }
-.msg.from-coach[data-tone="question"] { background: var(--bubble-q); border-left-color: var(--q-accent); }
+   amber = careful, neutral = explanation. Green and amber live only in the small label: no fills, no stripes. */
+.msg.from-coach { align-self: flex-start; background: var(--bubble); border-top-left-radius: 4px; display: grid; gap: 4px; }
+.msg.from-coach[data-tone="question"] { background: var(--bubble-q); }
 .msg-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
 .tag { font-size: .74rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tag[data-icon]::before { content: attr(data-icon) "\00a0"; }
