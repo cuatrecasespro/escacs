@@ -10,11 +10,14 @@ const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alf
 const FILE: Record<string, string> = { a: 'a', b: 'be', c: 'ce', d: 'de', e: 'e', f: 'efa', g: 'ge', h: 'hac' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
 const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
+const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
 const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join(' ');
 
 /** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
   return text
+    // A line of moves («a3 Rh7 Dh1#») is read as a list, with a short pause between moves.
+    .replace(new RegExp(`(${SAN})[ ]+(?=(?:${SAN})(?=[\\s.,;:)!?]|$))`, 'g'), '$1, ')
     .replace(/\bO-O-O\b/g, 'enroc llarg')
     .replace(/\bO-O\b/g, 'enroc curt')
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
@@ -29,8 +32,12 @@ export function speechText(text: string): string {
       })
     .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
     .replace(/[★☆●○✓]+/g, '')
-    .replace(/\?\?|\?!|…/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/…/g, '.')
+    .replace(/\?\?|\?!/g, ' ')
+    // Keep paragraph breaks (they are pauses); tidy spaces within a line.
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n+ */g, '\n')
+    .replace(/ ([.,;:!?])/g, '$1')
     .trim();
 }
 
@@ -71,8 +78,37 @@ export function enqueue(text: string): Promise<string | void> {
   return run.then(() => error);
 }
 
-/** Plays one text; resolves when it has finished (or was stopped). */
-function play(text: string, token: number): Promise<string | void> {
+/** Pauses (ms) after a comma-like stop, a sentence and a paragraph: some voices barely pause on their own. */
+const PAUSE = { comma: 180, sentence: 380, paragraph: 750 };
+
+/** Splits a text into short pieces, each followed by the pause its punctuation asks for. */
+export function pieces(text: string): { text: string; pause: number }[] {
+  const out: { text: string; pause: number }[] = [];
+  for (const para of text.split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
+    const parts = para.match(/[^.!?;:,]+(?:[.!?;:,]+|$)/g) ?? [para];
+    for (const p of parts) {
+      const t = p.trim();
+      if (!t) continue;
+      const end = t.slice(-1);
+      out.push({ text: t, pause: /[.!?]/.test(end) ? PAUSE.sentence : /[,;:]/.test(end) ? PAUSE.comma : PAUSE.comma });
+    }
+    if (out.length) out[out.length - 1]!.pause = PAUSE.paragraph;
+  }
+  return out;
+}
+
+/** Plays one text, piece by piece with real pauses; resolves when it has finished (or was stopped). */
+async function play(text: string, token: number): Promise<string | void> {
+  for (const p of pieces(text)) {
+    if (token !== request) return;
+    const error = await playOne(p.text, token);
+    if (error) return error;
+    if (token !== request) return;
+    await new Promise((r) => setTimeout(r, p.pause));
+  }
+}
+
+function playOne(text: string, token: number): Promise<string | void> {
   return new Promise((resolve) => {
     let done = false;
     const end = (e?: string) => { if (done) return; done = true; finish = undefined; clearTimeout(guard); resolve(e); };

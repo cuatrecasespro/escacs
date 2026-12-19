@@ -514,6 +514,7 @@ test('llegint en veu alta, el rival espera que la veu acabi', async ({ page }) =
   const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
   expect(said).not.toMatch(/\b[a-h][1-8]\b/);
   // Quan acaba de llegir, el rival juga.
-  for (let i = 0; i < 6; i++) { await page.evaluate(() => (window as unknown as { __finish: () => void }).__finish()); await page.waitForTimeout(300); }
+  // Cada frase és un tros: els anem acabant fins que la veu calla.
+  for (let i = 0; i < 80 && await page.locator('#moves .mv').count() < 2; i++) { await page.evaluate(() => (window as unknown as { __finish: () => void }).__finish()); await page.waitForTimeout(250); }
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
 });

@@ -300,7 +300,8 @@ export function say(m: Say): HTMLElement {
   h.className = 'msg-title';
   h.textContent = m.title;
   bubble.append(h, ...paragraphs(m.text).map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
-  const spoken = [m.title, ...paragraphs(m.text)].join('. ');
+  // Title and paragraphs on their own lines: the voice pauses between them.
+  const spoken = [m.title, ...paragraphs(m.text)].join('\n');
   const ear = button('🔊', () => void speak(speechText(spoken)), 'listen-msg');
   ear.setAttribute('aria-label', 'Escolta aquest missatge');
   bubble.append(ear);
