@@ -199,7 +199,7 @@ function announceEndgame() {
   const kind = endgameKind(fen);
   if (kind === lastEndgame) return;
   lastEndgame = kind;
-  say({ title: `Som en un ${KIND_NAME[kind]}`, text: 'Els finals tenen idees pròpies. Si vols, toca «📘 Com es juga aquest final?» i t’explico les claus d’aquest.', tone: 'neutral' });
+  say({ title: `Som en un ${KIND_NAME[kind]}`, text: 'Els finals tenen idees pròpies. Toca «📘 Com es juga aquest final?» i t’explico les claus d’aquest.', tone: 'neutral' });
 }
 /** «Et toca a tu» and the optional help, together in one dashed box under the conversation. */
 // The buttons are short; the chat echoes them as natural phrases («Dona’m una pista»…).
@@ -299,7 +299,7 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
     ...q.options.map((o) => ({ label: o.label, run: () => choose(o.correct) })),
     { label: 'No ho sé', run: () => { tries = 99; choose(false); } },
   ];
-  say({ title: q.prompt, text: keepBoard ? 'Respon si vols, o mou directament si ja ho tens clar.' : undefined, tone: 'question', options: choices() });
+  say({ title: q.prompt, text: keepBoard ? 'Pots respondre, o moure directament si ja ho tens clar.' : undefined, tone: 'question', options: choices() });
 }
 
 async function giveHint(fromChip = false) {
@@ -903,7 +903,7 @@ function finish(custom?: string) {
     if (game.isCheckmate()) {
       const youWon = game.turn() !== you;
       title = youWon ? 'Escac i mat! Has guanyat!' : 'Escac i mat. Ha guanyat el rival.';
-      text = youWon ? 'Enhorabona! Vols repassar la partida per veure els moments clau?' : 'Repassem la partida: hi trobarem on es va decidir.';
+      text = youWon ? 'Enhorabona! Repassem la partida per veure els moments clau?' : 'Repassem la partida: hi trobarem on es va decidir.';
     } else if (game.isStalemate()) { title = 'Taules per ofegat'; text = 'El rei no té cap jugada legal i no està en escac.'; }
     else if (game.isThreefoldRepetition()) title = 'Taules per repetició';
     else if (game.isInsufficientMaterial()) title = 'Taules: no queda material per fer mat';

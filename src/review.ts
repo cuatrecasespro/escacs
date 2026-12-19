@@ -393,7 +393,7 @@ function ask(i: number) {
     tries++;
     draw([arrow(move.from, move.to, 'red')], {}, true, tryMove);
     say({
-      title: tries >= 2 ? 'Tampoc. Vols veure-la?' : 'Aquesta tampoc',
+      title: tries >= 2 ? 'Tampoc. Te l’ensenyo?' : 'Aquesta tampoc',
       text: [explainRefutation(after, line.uci.slice(1), d.you), 'Torna-ho a provar.'],
       badge: { label: QUALITY[q].label, quality: q }, tone: 'question', tag: RETRY, actions: actions(),
     });
