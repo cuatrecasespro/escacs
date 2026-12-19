@@ -13,7 +13,7 @@ it('prefers a local Catalan voice', () => {
 it('llegeix la notació com a paraules', () => {
   expect(speechText('He jugat Cxf7+.')).toBe('He jugat cavall per efa set escac.');
   expect(speechText('Millor era Dh5#')).toBe('Millor era dama hac cinc escac i mat');
-  expect(speechText('Continuació: exd5 Txe1')).toBe('Continuació: peó e per de cinc, torre per e u');
+  expect(speechText('Continuació: exd5 Txe1')).toBe('Continuació: peó e¦ per de cinc, torre per e u');
   expect(speechText('Enroca amb O-O.')).toBe('Enroca amb enroc curt.');
   expect(speechText('La casella e4 és clau.')).toBe('La casella e quatre és clau.');
   expect(speechText('★ La millor')).toBe('La millor');
@@ -26,9 +26,12 @@ it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Porta a mat: a3 Rh7 Dh1#.')).toBe('Porta a mat: a tres, rei hac set, dama hac u escac i mat.');
   expect(speechText('Miro què vol el rival…')).toBe('Miro kè vol el rival.');
   // «que», «què», «qui», «aquesta» amb so de k; «vols», no «volums».
-  expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè vòls? Saps ke akesta és la casella ke ataca? Kina?');
+  expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè bòls? Saps ke akesta és la casella ke ataca? Kina?');
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Comencem!')).toBe('Comensèm!');
+  expect(speechText('Per què t’ajuda: vols veure-la?')).toBe('Per kè tajuda: bòls veure-la?');
+  // «peó» i «per» separats per un respir curt, sense coma.
+  expect(pieces(speechText('exd4'))).toEqual([{ text: 'peó e', pause: 120 }, { text: 'per de quatre', pause: 800 }]);
   expect(speechText('Exacte!\nTenies raó, era la dama.')).toBe('Exacte!\nTenies raó, era la dama.');
   expect(pieces('Exacte!\nTenies raó, era la dama. Juga-la.')).toEqual([
     { text: 'Exacte!', pause: 800 },

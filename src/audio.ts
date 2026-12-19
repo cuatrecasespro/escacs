@@ -23,7 +23,8 @@ export function speechText(text: string): string {
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
       (all, piece: string | undefined, from: string, take: string, to: string, promo: string | undefined, check: string | undefined) => {
         if (!piece && !take && !promo && !check && !from) return all; // a plain square: spelled below
-        const words = [piece ? NAMES[piece] : from ? `peó ${origin(from)}` : 'peó'];
+        // «¦» = a short breath (see `pieces`): some voices run «peó per» together.
+        const words = [piece ? NAMES[piece] : from ? `peó ${origin(from)}${take ? '¦' : ''}` : 'peó'];
         if (piece && from) words.push(origin(from));
         words.push(take ? `per ${square(to)}` : square(to));
         if (promo) words.push(`corona ${NAMES[promo]}`);
@@ -34,7 +35,10 @@ export function speechText(text: string): string {
     // Some Catalan voices say «qüe» for «que»/«què» and «volums» for «vols»: spell them as they sound.
     .replace(/Qu(?=[eèéiíï])/g, 'K')
     .replace(/qu(?=[eèéiíï])/g, 'k')
-    .replace(/\b(V|v)ols\b/g, '$1òls')
+    // «vols» is read as the abbreviation of «volums»; «bòls» sounds the same in Catalan.
+    .replace(/\b(V|v)ols\b/g, (_, v: string) => (v === 'V' ? 'Bòls' : 'bòls'))
+    // An elided pronoun read on its own («te ajuda»): join it to the verb.
+    .replace(/\b([tTmMsS])[’'](?=[aeiouàèéíòóúh])/g, '$1')
     .replace(/\b(C|c)omencem\b/g, '$1omensèm')
     .replace(/[★☆●○✓]+/g, '')
     .replace(/…/g, '.')
@@ -87,18 +91,18 @@ export function enqueue(text: string): Promise<string | void> {
 }
 
 /** Pauses (ms) after a comma-like stop, a sentence and a paragraph: some voices barely pause on their own. */
-const PAUSE = { comma: 350, sentence: 500, paragraph: 800 };
+const PAUSE = { breath: 120, comma: 350, sentence: 500, paragraph: 800 };
 
 /** Splits a text into short pieces, each followed by the pause its punctuation asks for. */
 export function pieces(text: string): { text: string; pause: number }[] {
   const out: { text: string; pause: number }[] = [];
   for (const para of text.split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
-    const parts = para.match(/[^.!?;:,]+(?:[.!?;:,]+|$)/g) ?? [para];
+    const parts = para.match(/[^.!?;:,¦]+(?:[.!?;:,¦]+|$)/g) ?? [para];
     for (const p of parts) {
-      const t = p.trim();
+      const end = p.trim().slice(-1);
+      const t = p.replace(/¦/g, '').trim();
       if (!t) continue;
-      const end = t.slice(-1);
-      out.push({ text: t, pause: /[.!?]/.test(end) ? PAUSE.sentence : /[,;:]/.test(end) ? PAUSE.comma : PAUSE.comma });
+      out.push({ text: t, pause: end === '¦' ? PAUSE.breath : /[.!?]/.test(end) ? PAUSE.sentence : PAUSE.comma });
     }
     if (out.length) out[out.length - 1]!.pause = PAUSE.paragraph;
   }
