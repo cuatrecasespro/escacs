@@ -150,10 +150,22 @@ function renderPlayers() {
 /** Token of the rival search in progress (stale after a new game/undo). */
 let rivalThinking = -1;
 
+/** «Desfer jugades» is opt-in (menu switch, off by default): without it the learner lives with each move. */
+const canUndo = () => localStorage.getItem('escac.undo') === '1';
+/** Drops the undo buttons when undo is off; if the main button went with them, the next one takes its place. */
+function undoable(actions: Action[]): Action[] {
+  if (canUndo()) return actions;
+  const kept = actions.filter((a) => !a.undo);
+  if (actions.some((a) => a.undo && a.kind === 'primary') && kept[0]) kept[0] = { ...kept[0], kind: 'primary' };
+  return kept;
+}
+/** The menu switch changed: refresh the toolbar. */
+export function undoChanged() { toolbar(); }
+
 function toolbar() {
   setToolbar([
     { label: 'Nova partida', icon: '＋ Nova', run: () => openDialog() },
-    { label: 'Desfés la darrera jugada', icon: '↶ Desfés', run: takeBack, disabled: phase !== 'you' || history().length < (game.turn() === you ? 2 : 1) },
+    ...(canUndo() ? [{ label: 'Desfés la darrera jugada', icon: '↶ Desfés', run: takeBack, disabled: phase !== 'you' || history().length < (game.turn() === you ? 2 : 1) }] : []),
     { label: 'Gira el tauler', icon: '⇅ Gira', run: () => { board.flip(); setEval(null); } },
     { label: 'Abandona', icon: '⚑', run: resign, disabled: phase === 'over' },
   ]);
@@ -497,11 +509,11 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
       title: found ? 'Per això era un error' : 'Mira què pot fer el rival',
       text: [explainRefutation(after, refutation, you), evalPhrase(played.score, before.split(' ')[1] === 'w', you)],
       tone: slipTone(q), badge,
-      actions: [
-        { label: 'Desfés i busca una altra jugada', run: () => takeBackOne(reply), kind: 'primary', id: 'retry' },
+      actions: undoable([
+        { label: 'Desfés i busca una altra jugada', run: () => takeBackOne(reply), kind: 'primary', id: 'retry', undo: true },
         { label: 'Què era millor?', run: () => { youSay('Què era millor?'); showBest(); }, kind: 'secondary' },
         { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
-      ],
+      ]),
     });
   };
   const showBest = () => lesson(move, before, best, explainBest(before, best.uci, you, refutationOf(after, refutation)), slipTone(q));
@@ -522,10 +534,10 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
     text: [`Has jugat ${sanCa(move.san)}. Abans que el rival respongui: què creus que pot fer ara?`, 'Toca la peça que mouria el rival, o la casella on aniria.'],
     tone: 'question', badge, status: 'Pregunta',
     options: [{ label: 'No ho sé', run: () => reveal(false) }],
-    actions: [
-      { label: 'Desfés-la', run: () => takeBackOne(reply), kind: 'secondary' },
+    actions: undoable([
+      { label: 'Desfés-la', run: () => takeBackOne(reply), kind: 'secondary', undo: true },
       { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
-    ],
+    ]),
   });
   revealBoard();
 }
@@ -543,10 +555,10 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
       title: found ? 'Era la captura que et deixaves' : 'Mira-ho',
       text: [`${sanCa(missed.san)} capturava ${target}.`, explainBest(before, best.uci, you)],
       tone: slipTone(q), badge,
-      actions: [
-        { label: 'Desfés i juga-la', run: () => takeBackOne(null, [arrow(missed.from, missed.to, 'green')]), kind: 'primary', id: 'retry' },
-        { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
-      ],
+      actions: undoable([
+        { label: 'Desfés i juga-la', run: () => takeBackOne(null, [arrow(missed.from, missed.to, 'green')]), kind: 'primary', id: 'retry', undo: true },
+        { label: canUndo() ? 'Continua igualment' : 'Continua', run: () => void rivalMove(), kind: 'quiet' },
+      ]),
     });
   };
   phase = 'question';
@@ -566,10 +578,10 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
     text: [`Has jugat ${sanCa(move.san)}. Abans de seguir, torna a mirar la posició d’abans: hi havia alguna cosa per capturar?`, 'Toca la peça que podies capturar.'],
     tone: 'question', badge, status: 'Pregunta',
     options: [{ label: 'No ho sé', run: () => reveal(false) }],
-    actions: [
-      { label: 'Desfés-la', run: () => takeBackOne(null), kind: 'secondary' },
+    actions: undoable([
+      { label: 'Desfés-la', run: () => takeBackOne(null), kind: 'secondary', undo: true },
       { label: 'Continua igualment', run: () => void rivalMove(), kind: 'quiet' },
-    ],
+    ]),
   });
   revealBoard();
 }
@@ -611,7 +623,7 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
   if (!first) { void rivalMove(); return; }
   say({ title: `Era millor ${sanCa(first.san)}`, text: explanation, tone, tag: 'Lliçó · tauler d’exemple', actions: [], options: [] });
   revealBoard();
-  const again = demo(before, moves, `⏪ Tornem enrere: abans de ${sanCa(played.san)}`, [arrow(first.from, first.to, 'green')], () => setActions([
+  const again = demo(before, moves, `⏪ Tornem enrere: abans de ${sanCa(played.san)}`, [arrow(first.from, first.to, 'green')], () => setActions(undoable([
     { label: 'Entès', run: () => { if (t !== token) return; demoGen++; youSay('Entès'); renderAll(); void rivalMove(); }, kind: 'primary', id: 'understood' },
     { label: 'Torna-la a veure', run: () => { if (t !== token) return; setActions([]); again(); }, kind: 'secondary' },
     { label: 'Desfés i juga-la', run: () => {
@@ -620,8 +632,8 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
       quality.length = history().length;
       youSay('La desfaig');
       yourTurn({ title: 'Torna-hi', text: `Juga ${sanCa(first.san)} i mira què passa.` }, [arrow(first.from, first.to, 'green')]);
-    }, kind: 'quiet' },
-  ], 'Mira-ho al tauler. Quan ho tinguis, prem «Entès» i jugarà el rival.'));
+    }, kind: 'quiet', undo: true },
+  ]), 'Mira-ho al tauler. Quan ho tinguis, prem «Entès» i jugarà el rival.'));
 }
 
 /** Answers to a «Compte» warning: «Ho veig» or a slower explanation shown on the example board. */

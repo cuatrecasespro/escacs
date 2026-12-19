@@ -4,7 +4,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import type { Color } from 'chess.js';
 import { parseMove } from './chessca';
-import { LEVELS, currentGame, enterPlay, leavePlay, initPlay, loadSettings, playTyped, resumePlay, startGame, type Settings } from './play';
+import { LEVELS, currentGame, enterPlay, leavePlay, initPlay, loadSettings, playTyped, resumePlay, startGame, undoChanged, type Settings } from './play';
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
 import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
 import { board, initChat, listen, mountBoard, say, voice } from './ui';
@@ -183,6 +183,11 @@ const applyShowMoves = (on: boolean) => { document.body.dataset.moves = on ? '1'
 showMoves.checked = localStorage.getItem('escac.showMoves') !== '0';
 applyShowMoves(showMoves.checked);
 showMoves.addEventListener('change', () => { localStorage.setItem('escac.showMoves', showMoves.checked ? '1' : '0'); applyShowMoves(showMoves.checked); });
+
+const allowUndo = $<HTMLInputElement>('allow-undo');
+// Default: off. The learner plays each move for real; the teacher can turn undo on.
+allowUndo.checked = localStorage.getItem('escac.undo') === '1';
+allowUndo.addEventListener('change', () => { localStorage.setItem('escac.undo', allowUndo.checked ? '1' : '0'); if (mode === 'play') undoChanged(); });
 
 /* Theme: automatic (follows the device), light or dark. */
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');

@@ -13,7 +13,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /* ------------------------------------------------------------------ coach */
 
 export type Tone = 'neutral' | 'question' | 'good' | 'warn' | 'bad' | 'thinking';
-export interface Action { label: string; run: () => void; kind?: 'primary' | 'secondary' | 'quiet' | 'help'; id?: string }
+export interface Action { label: string; run: () => void; kind?: 'primary' | 'secondary' | 'quiet' | 'help'; id?: string; /** Takes a move back (opt-in). */ undo?: boolean }
 export interface Choice { label: string; run: () => void }
 export interface Say {
   title: string;

@@ -25,6 +25,7 @@ test('partida sencera: jugo, Stockfish respon i l’entrenador valora la jugada'
 });
 
 test('m’atura abans de respondre un error greu, em pregunta i em deixa desfer', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('escac.undo', '1'));
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
   await waitYourTurn(page);
   await type(page, 'Dxf7+');
@@ -51,6 +52,7 @@ test('m’atura abans de respondre un error greu, em pregunta i em deixa desfer'
 });
 
 test('si no recupero una peça, em pregunta què podia capturar', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('escac.undo', '1'));
   // El rival acaba de capturar el cavall de f3 amb l’alfil: cal recuperar-lo.
   await page.goto(fenUrl('rn1qkbnr/ppp2ppp/3p4/4p3/4P3/3P1b2/PPP2PPP/RNBQKB1R w KQkq - 0 4'));
   await waitYourTurn(page);
@@ -399,4 +401,22 @@ test('mòbil al navegador: a baix de tot, la fletxa ↓ desapareix', async ({ pa
     await page.waitForTimeout(700);
   }
   await expect(page.locator('#new-msgs')).toBeHidden();
+});
+
+test('desfer jugades és opcional i està desactivat per defecte', async ({ page }) => {
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await expect(page.getByRole('button', { name: 'Desfés la darrera jugada' })).toHaveCount(0);
+  await type(page, 'Dxf7+');
+  await expect(title(page)).toHaveText('Atura’t un moment!', { timeout: 20_000 });
+  await type(page, 'e8');
+  await expect(title(page)).toHaveText('Per això era un error');
+  await expect(page.getByRole('button', { name: /Desfés/ })).toHaveCount(0);
+  // Sense desfer, el botó principal passa a «Què era millor?».
+  await expect(page.locator('#coach .btn.primary')).toHaveText('Què era millor?');
+  // Activat al menú, torna a aparèixer.
+  await page.locator('#menu-btn').click();
+  await page.locator('label:has(#allow-undo)').click();
+  await expect(page.locator('#allow-undo')).toBeChecked();
+  expect(await page.evaluate(() => localStorage.getItem('escac.undo'))).toBe('1');
 });
