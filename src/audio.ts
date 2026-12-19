@@ -25,8 +25,8 @@ export function speechText(text: string): string {
       (all, piece: string | undefined, from: string, take: string, to: string, promo: string | undefined, check: string | undefined) => {
         if (!piece && !take && !promo && !check && !from) return all; // a plain square: spelled below
         // «¦» = a short breath (see `pieces`): some voices run «peó per» together.
-        // A pawn capture is just «peó per efa quatre»: «peó é» ran together into «paé».
-        const words = [piece ? NAMES[piece] : take ? 'peó¦' : from ? `peó ${origin(from)}` : 'peó'];
+        // A short breath after «peó» («peó é» ran together into «paé»): «peó · efa per gé tres».
+        const words = [piece ? NAMES[piece] : from ? `peó¦ ${origin(from)}` : 'peó'];
         if (piece && from) words.push(origin(from));
         words.push(take ? `per ${square(to)}` : square(to));
         if (promo) words.push(`corona ${NAMES[promo]}`);

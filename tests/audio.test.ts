@@ -12,9 +12,9 @@ it('prefers a local Catalan voice', () => {
 
 it('llegeix la notació com a paraules', () => {
   expect(speechText('He jugat Cxf7+.')).toBe('He jugat cavall per efa set escac.');
-  expect(speechText('exf4')).toBe('peó¦ per efa quatre');
+  expect(speechText('fxg3')).toBe('peó¦ efa per gé tres');
   expect(speechText('Millor era Dh5#')).toBe('Millor era dama hac cinc escac i mat');
-  expect(speechText('Continuació: exd5 Txe1')).toBe('Continuació: peó¦ per dé cinc, torre per é u');
+  expect(speechText('Continuació: exd5 Txe1')).toBe('Continuació: peó¦ é per dé cinc, torre per é u');
   expect(speechText('Enroca amb O-O.')).toBe('Enroca amb enroc curt.');
   expect(speechText('La casella e4 és clau.')).toBe('La casella é quatre és clau.');
   expect(speechText('★ La millor')).toBe('La millor');
@@ -31,8 +31,8 @@ it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Comencem!')).toBe('Comensèm!');
   expect(speechText('Per què t’ajuda: vols veure-la?')).toBe('Per kè tajuda: bòls veure-la?');
-  // «peó» i «per» separats per un respir curt, sense coma.
-  expect(pieces(speechText('exd4'))).toEqual([{ text: 'peó', pause: 120 }, { text: 'per dé quatre', pause: 800 }]);
+  // Un respir curt entre «peó» i la lletra, sense coma.
+  expect(pieces(speechText('exd4'))).toEqual([{ text: 'peó', pause: 120 }, { text: 'é per dé quatre', pause: 800 }]);
   expect(speechText('Exacte!\nTenies raó, era la dama.')).toBe('Exacte!\nTenies raó, era la dama.');
   expect(pieces('Exacte!\nTenies raó, era la dama. Juga-la.')).toEqual([
     { text: 'Exacte!', pause: 800 },
