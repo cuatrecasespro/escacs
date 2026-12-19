@@ -209,7 +209,7 @@ function analyseCurrent() {
 }
 
 /** Hands the board to the learner. A message is optional (the previous one may already say it). */
-function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutral' | 'good' | 'warn'; badge?: Quality; options?: Choice[] }, shapes: ReturnType<typeof arrow>[] = [], quiet = false) {
+function yourTurn(msg?: { title: string; text?: string | string[]; tone?: 'neutral' | 'good' | 'warn' | 'question'; badge?: Quality; options?: Choice[] }, shapes: ReturnType<typeof arrow>[] = [], quiet = false) {
   phase = 'you';
   hint = 0;
   analyseCurrent();
@@ -637,6 +637,27 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
 }
 
 /** Answers to a «Compte» warning: «Ho veig» or a slower explanation shown on the example board. */
+/**
+ * After the rival's move: let the learner find the threat. «Ho veig» ends it; «No ho veig» gives a hint
+ * (where to look); only if they still don't see it, the threat is shown on the board and explained.
+ */
+function seeThreat(threat: Threat, nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
+  const seen = () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' });
+  const show = () => {
+    if (phase === 'you') renderAll(arrows, true);
+    say({ title: 'Mira la fletxa vermella', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn', options: dangerChoices(nf, pv, arrows) });
+  };
+  const hint = () => {
+    const c = threat.move.captured;
+    const text = threat.kind === 'mate'
+      ? 'Mira el teu rei. Quines peces del rival s’hi poden acostar, i amb quina jugada?'
+      : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(threat.move.to)}. Està segur? Mira quines peces del rival hi poden arribar.`
+        : `Fixa’t en ${PIECE[threat.move.piece][0]} ${fromSq(threat.move.from)} del rival. On pot anar?`;
+    say({ title: 'Una pista', text, tone: 'question', options: [{ label: 'Ara ho veig', run: seen }, { label: 'Encara no', run: show }] });
+  };
+  return [{ label: 'Ho veig', run: seen }, { label: 'No ho veig', run: hint }];
+}
+
 function dangerChoices(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
   return [
     { label: 'Ho veig', run: () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' }) },
@@ -755,16 +776,17 @@ async function rivalMove() {
     say({ title: `El rival ha jugat ${sanCa(m.san)}`, text: describe(m), tone: 'neutral', status: 'Pregunta' });
     revealBoard();
     ask(quiz, (ok) => {
-      if (lingering) say({ title: 'I compte!', text: [`L’amenaça d’abans continua. ${threat!.text}`, 'Com t’hi defenses?'], tone: 'warn', options: dangerChoices(nf!, threatPv, arrows) });
-      yourTurn(undefined, arrows, true);
+      if (lingering) say({ title: 'I compte!', text: 'L’amenaça d’abans continua. La veus?', tone: 'question', options: seeThreat(threat!, nf!, threatPv, arrows) });
+      yourTurn(undefined, lingering ? [] : arrows, true);
       if (!lingering && threat && !ok) setOptions(dangerChoices(nf!, threatPv, arrows));
     });
     return;
   }
   const text = [why || describe(m)];
   if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
-  if (threat) text.push(lingering ? `L’amenaça d’abans continua. ${threat.text}` : threat.text, 'Com t’hi defenses?');
-  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'warn' : 'neutral', options: threat ? dangerChoices(nf!, threatPv, arrows) : undefined }, arrows);
+  // A threat is not told: the learner is asked to find it first (see `seeThreat`).
+  if (threat) text.push(lingering ? 'L’amenaça d’abans continua. La veus?' : 'Ara el rival amenaça alguna cosa. La veus?');
+  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'question' : 'neutral', options: threat ? seeThreat(threat, nf!, threatPv, arrows) : undefined }, [], !!threat);
 }
 
 /* ----------------------------------------------------------------- end */

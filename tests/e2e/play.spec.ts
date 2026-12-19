@@ -420,3 +420,25 @@ test('desfer jugades és opcional i està desactivat per defecte', async ({ page
   await expect(page.locator('#allow-undo')).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem('escac.undo'))).toBe('1');
 });
+
+test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal, es mostra', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 1, stop: false, ask: false })));
+  // Ta8+ obliga Rf7, que ataca el cavall d'e6 sense defensa.
+  await page.goto(fenUrl('6k1/R7/4N3/8/8/3B4/8/K7 w - - 0 1'));
+  await waitYourTurn(page);
+  await type(page, 'Ta8+');
+  await expect(title(page)).toHaveText(/El rival ha jugat R?f7/, { timeout: 30_000 });
+  const ask = page.locator('#chat > .msg.from-coach').last();
+  await expect(ask).toHaveAttribute('data-tone', 'question');
+  await expect(ask).toContainText('La veus?');
+  await expect(ask).not.toContainText('amenaça R');
+  await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
+  await page.getByRole('button', { name: 'No ho veig' }).click();
+  await expect(title(page)).toHaveText('Una pista');
+  await expect(coach(page)).toContainText('cavall d’e6');
+  await page.getByRole('button', { name: 'Encara no' }).click();
+  await expect(title(page)).toHaveText('Mira la fletxa vermella');
+  await expect(page.locator('svg.cg-shapes line').first()).toBeAttached();
+  await expect(page.locator('#chat > .msg.from-coach').last()).toHaveAttribute('data-tone', 'warn');
+  await expect(page.getByRole('button', { name: 'No entenc el perill' })).toBeVisible();
+});
