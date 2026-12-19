@@ -6,7 +6,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import { QUALITY, isSlip, legalDests, winPercent, type Quality } from './analysis';
 import { sanCa } from './chessca';
-import { enqueue, speak, speaking, speechText } from './audio';
+import { enqueue, speak, speaking, speechText, stop as stopVoice } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -324,6 +324,8 @@ export function youSay(text: string) {
 }
 
 export function clearChat() {
+  // A new conversation: whatever the old one was still reading (or had queued) is dropped.
+  stopVoice();
   const chat = $('chat');
   for (const m of chat.querySelectorAll('.msg')) m.remove();
   chat.append($('coach-reply'));

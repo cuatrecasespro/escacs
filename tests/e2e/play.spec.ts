@@ -562,3 +562,36 @@ test('nivell Expert: quart nivell, l’entrenador ho diu i les pistes són gener
   await expect(hint).not.toContainText('e6');
   await expect(ask).not.toContainText('cavall');
 });
+
+test('si abandones i comences una partida nova, la veu no continua llegint la vella', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('escac.voice', '1');
+    const pending: SpeechSynthesisUtterance[] = [];
+    const w = window as unknown as { __said: string[]; __finish: () => void };
+    w.__said = [];
+    w.__finish = () => { for (const u of pending.splice(0)) u.onend?.(new Event('end') as SpeechSynthesisEvent); };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); pending.push(u); setTimeout(() => u.onstart?.(new Event('start') as SpeechSynthesisEvent), 0); },
+      cancel: () => { pending.splice(0); },
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onstart?: (e: Event) => void; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; volume = 1; constructor(t: string) { this.text = t; } } });
+  });
+  page.on('dialog', (d) => void d.accept());
+  const finish = () => page.evaluate(() => (window as unknown as { __finish: () => void }).__finish());
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await type(page, 'Ac4');
+  // Deixem que la veu avanci fins que el rival mou; el seu missatge queda per llegir.
+  for (let i = 0; i < 80 && await page.locator('#moves .mv').count() < 2; i++) { await finish(); await page.waitForTimeout(250); }
+  await expect(page.locator('#chat .msg.from-coach', { hasText: 'El rival ha jugat' })).toBeVisible({ timeout: 20_000 });
+  await page.locator('#menu-btn').click();
+  await page.locator('#menu-resign').click();
+  await page.locator('#menu-btn').click();
+  await page.locator('#menu [data-go="new"]').click();
+  await page.getByRole('button', { name: 'Comença' }).click();
+  await page.evaluate(() => { (window as unknown as { __said: string[] }).__said = []; });
+  for (let i = 0; i < 30; i++) { await finish(); await page.waitForTimeout(150); }
+  const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
+  expect(said).not.toMatch(/ha jugat|abandonat/);
+});

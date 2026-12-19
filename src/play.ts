@@ -12,6 +12,7 @@ import { KIND_NAME, endgameGuide, endgameKind, isEndgame, type EndgameKind } fro
 import { newId, saveGame } from './library';
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
+import { stop as stopVoice } from './audio';
 import { coachFor, trimText } from './coach';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
@@ -701,6 +702,8 @@ function takeBack() {
 
 function resign() {
   token++;
+  // Stop reading the game being abandoned; only the closing message is read.
+  stopVoice();
   phase = 'over';
   resigned = true;
   save();
