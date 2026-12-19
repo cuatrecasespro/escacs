@@ -8,7 +8,9 @@ import { LEVELS, currentGame, enterPlay, flipBoard, inProgress, leavePlay, initP
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
 import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
 import { board, initChat, listen, mountBoard, say, voice } from './ui';
-import { stop as stopVoice } from './audio';
+import { stop as stopVoice, unlockOnTap } from './audio';
+
+unlockOnTap();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Mode = 'play' | 'review';

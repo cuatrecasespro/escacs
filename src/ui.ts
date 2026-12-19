@@ -187,8 +187,9 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
   } finally { rivalThinking = null; updateNudge(); }
   const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
   while (live() && el.isConnected && performance.now() < until) await tick();
-  // Reading aloud: the rival doesn't move until the voice has finished.
-  while (live() && speaking()) await tick();
+  // Reading aloud: the rival doesn't move until the voice has finished (but never waits more than 45 s).
+  const voiceLimit = performance.now() + 45_000;
+  while (live() && speaking() && performance.now() < voiceLimit) await tick();
 }
 
 /*

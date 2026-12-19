@@ -496,10 +496,10 @@ test('llegint en veu alta, el rival espera que la veu acabi', async ({ page }) =
     w.__finish = () => { for (const u of pending.splice(0)) u.onend?.(new Event('end') as SpeechSynthesisEvent); };
     Object.defineProperty(window, 'speechSynthesis', { value: {
       getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
-      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); pending.push(u); },
+      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); pending.push(u); setTimeout(() => u.onstart?.(new Event('start') as SpeechSynthesisEvent), 0); },
       cancel: () => { pending.splice(0); },
     } });
-    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; constructor(t: string) { this.text = t; } } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onstart?: (e: Event) => void; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; constructor(t: string) { this.text = t; } } });
   });
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
   await waitYourTurn(page);
@@ -517,4 +517,20 @@ test('llegint en veu alta, el rival espera que la veu acabi', async ({ page }) =
   // Cada frase és un tros: els anem acabant fins que la veu calla.
   for (let i = 0; i < 80 && await page.locator('#moves .mv').count() < 2; i++) { await page.evaluate(() => (window as unknown as { __finish: () => void }).__finish()); await page.waitForTimeout(250); }
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
+});
+
+test('amb veu, si el navegador no arrenca a parlar, la partida no s’encalla', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('escac.voice', '1');
+    // Com l'iPad quan bloqueja la veu: accepta el text però no parla ni avisa mai.
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: () => {}, cancel: () => {},
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; lang = ''; voice = null; rate = 1; constructor(t: string) { this.text = t; } } });
+  });
+  await page.goto(fenUrl('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
+  await waitYourTurn(page);
+  await type(page, 'e4');
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 15_000 });
 });

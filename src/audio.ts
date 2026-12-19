@@ -49,6 +49,9 @@ let queue: Promise<void> = Promise.resolve();
 let pending = 0;
 let finish: (() => void) | undefined;
 
+/** The browser accepted text but didn't start talking (iPad before a tap, for example). */
+let blocked = false;
+
 /** Still reading (or about to): the rival waits for the voice to finish. */
 export const speaking = () => pending > 0;
 
@@ -103,6 +106,8 @@ async function play(text: string, token: number): Promise<string | void> {
     if (token !== request) return;
     const error = await playOne(p.text, token);
     if (error) return error;
+    // The voice didn't start: drop this message and the queued ones, so the game never waits for silence.
+    if (blocked) { request++; return; }
     if (token !== request) return;
     await new Promise((r) => setTimeout(r, p.pause));
   }
@@ -113,8 +118,9 @@ function playOne(text: string, token: number): Promise<string | void> {
     let done = false;
     const end = (e?: string) => { if (done) return; done = true; finish = undefined; clearTimeout(guard); resolve(e); };
     finish = () => end();
+    blocked = false;
     // Some browsers never fire «end»: never block the game for longer than the text could take.
-    const guard = setTimeout(() => end(), 4000 + text.length * 110);
+    let guard = setTimeout(() => end(), 4000 + text.length * 110);
     const system = globalThis.speechSynthesis;
     const local = chooseVoice(system?.getVoices().filter((v) => v.localService) || []);
     if (local) {
@@ -122,8 +128,12 @@ function playOne(text: string, token: number): Promise<string | void> {
       u.lang = 'ca-ES';
       u.voice = local;
       u.rate = 0.92;
-      u.onend = () => end();
-      u.onerror = () => end();
+      // If it doesn't even start within 1.5 s, it won't: give up on this one right away.
+      let started = false;
+      const startGuard = setTimeout(() => { if (!started) { blocked = true; end(); } }, 1500);
+      u.onstart = () => { started = true; clearTimeout(startGuard); };
+      u.onend = () => { clearTimeout(startGuard); end(); };
+      u.onerror = () => { clearTimeout(startGuard); end(); };
       active = u;
       system.speak(u);
       return;
@@ -135,6 +145,9 @@ function playOne(text: string, token: number): Promise<string | void> {
         const audio = await library.renderVoice(text);
         if (token !== request) return end();
         player = audio;
+        // Rendering can be slow: the time limit counts from when it starts playing.
+        clearTimeout(guard);
+        guard = setTimeout(() => end(), 4000 + text.length * 110);
         audio.onended = () => end();
         audio.onerror = () => end();
         await audio.play();
@@ -143,4 +156,16 @@ function playOne(text: string, token: number): Promise<string | void> {
       }
     })();
   });
+}
+
+/** iPad/iPhone only let a page talk after a tap: say nothing on the first one to unlock the voice. */
+export function unlockOnTap() {
+  const unlock = () => {
+    const system = globalThis.speechSynthesis;
+    if (!system || typeof SpeechSynthesisUtterance === 'undefined') return;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    system.speak(u);
+  };
+  document.addEventListener('pointerdown', unlock, { once: true, capture: true });
 }
