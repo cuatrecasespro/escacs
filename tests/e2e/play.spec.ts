@@ -311,7 +311,7 @@ test('menú: accions clares, preferències compactes', async ({ page }) => {
   await page.locator('#menu-btn').click();
   // Jugant, no hi ha «Torna a la partida»: només «Nova partida».
   await expect(page.locator('#menu-back')).toBeHidden();
-  await expect(page.locator('#menu .row:not(.static):visible strong')).toHaveText(['Nova partida', 'Les meves partides', 'Analitza una altra partida', 'Què vol dir cada color?']);
+  await expect(page.locator('#menu .row:not(.static):visible strong')).toHaveText(['Nova partida', 'Les meves partides', 'Analitza una altra partida', 'Gira el tauler', 'Abandona la partida', 'Què vol dir cada color?']);
   await expect(page.locator('#menu-version')).toHaveText(/^Escacs \d+\.\d+\.\d+$/);
   await page.getByRole('button', { name: /Analitza una altra partida/ }).click();
   await expect(page.locator('#pgn-input')).toBeVisible();
@@ -344,10 +344,10 @@ test('es poden amagar les jugades durant la partida i la preferència es manté'
   await expect(page.locator('#moves-title')).toBeHidden();
   await page.reload();
   await expect(page.locator('#moves')).toBeHidden();
-  // During a game the toolbar (desfés, gira…) stays; only the list goes.
+  // Jugant no hi ha botonera: gira i abandona són al menú.
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
   await waitYourTurn(page);
-  await expect(page.locator('#toolbar button').first()).toBeVisible();
+  await expect(page.locator('#toolbar button')).toHaveCount(0);
   await expect(page.locator('#moves')).toBeHidden();
   await page.screenshot({ path: 'test-results/ipad-sense-jugades.png' });
 });
@@ -419,6 +419,12 @@ test('desfer jugades és opcional i està desactivat per defecte', async ({ page
   await page.locator('label:has(#allow-undo)').click();
   await expect(page.locator('#allow-undo')).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem('escac.undo'))).toBe('1');
+  await page.locator('#menu button[value=close]').click();
+  // «Desfés» va amb l'ajuda, quan et toca.
+  await page.getByRole('button', { name: 'Què era millor?' }).click();
+  await page.locator('#understood').click({ timeout: 20_000 });
+  await waitYourTurn(page);
+  await expect(page.locator('#chat .turn-help #undo')).toHaveText('↶ Desfés');
 });
 
 test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal, es mostra', async ({ page }) => {

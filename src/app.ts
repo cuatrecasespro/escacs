@@ -4,7 +4,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import type { Color } from 'chess.js';
 import { parseMove } from './chessca';
-import { LEVELS, currentGame, enterPlay, leavePlay, initPlay, loadSettings, playTyped, resumePlay, startGame, undoChanged, type Settings } from './play';
+import { LEVELS, currentGame, enterPlay, flipBoard, inProgress, leavePlay, initPlay, loadSettings, playTyped, resignGame, resumePlay, startGame, undoChanged, type Settings } from './play';
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
 import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
 import { board, initChat, listen, mountBoard, say, voice } from './ui';
@@ -149,6 +149,9 @@ const menu = $<HTMLDialogElement>('menu');
 $('menu-btn').addEventListener('click', () => {
   // «Torna a la partida» only makes sense when you are reviewing; «Nova partida» always starts one.
   $('menu-back').hidden = mode === 'play';
+  // Game actions only while playing; «Abandona» only with a game under way.
+  $('menu-game').hidden = mode !== 'play';
+  $('menu-resign').hidden = !inProgress();
   const n = listGames().length;
   $('menu-count').textContent = n ? `${n} ${n === 1 ? 'partida guardada' : 'partides guardades'} en aquest dispositiu` : 'Encara no n’hi ha cap';
   menu.showModal();
@@ -165,6 +168,8 @@ for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-go]')) b.addEven
   menu.close();
   const go = b.dataset.go;
   if (go === 'new') openNewGame();
+  else if (go === 'flip') flipBoard();
+  else if (go === 'resign') { if (confirm('Segur que vols abandonar la partida?')) resignGame(); }
   else if (go === 'pgn') { setMode('review'); showLoader(); }
   else setMode(go as Mode);
 });

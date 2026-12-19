@@ -159,17 +159,15 @@ function undoable(actions: Action[]): Action[] {
   if (actions.some((a) => a.undo && a.kind === 'primary') && kept[0]) kept[0] = { ...kept[0], kind: 'primary' };
   return kept;
 }
-/** The menu switch changed: refresh the toolbar. */
-export function undoChanged() { toolbar(); }
+/** The menu switch changed: show or hide «↶ Desfés» in the help. */
+export function undoChanged() { turnBox(); }
 
-function toolbar() {
-  setToolbar([
-    { label: 'Nova partida', icon: '＋ Nova', run: () => openDialog() },
-    ...(canUndo() ? [{ label: 'Desfés la darrera jugada', icon: '↶ Desfés', run: takeBack, disabled: phase !== 'you' || history().length < (game.turn() === you ? 2 : 1) }] : []),
-    { label: 'Gira el tauler', icon: '⇅ Gira', run: () => { board.flip(); setEval(null); } },
-    { label: 'Abandona', icon: '⚑', run: resign, disabled: phase === 'over' },
-  ]);
-}
+/* No toolbar while playing: «Nova partida», «Gira» and «Abandona» live in the menu; «Desfés» (opt-in) in the help. */
+function toolbar() { setToolbar([]); }
+export function flipBoard() { board.flip(); setEval(null); }
+/** A game is under way (something to resign). */
+export const inProgress = () => phase !== 'over';
+export function resignGame() { if (phase !== 'over') resign(); }
 
 /* ----------------------------------------------------------- your turn */
 
@@ -178,6 +176,7 @@ const turnActions = (): Action[] => [
   { label: '🧭 Quin pla tinc?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
   { label: '👀 Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
   ...(isEndgame(game.fen()) ? [{ label: '📘 Com es juga aquest final?', run: showGuide, kind: 'help' as const, id: 'endgame-guide' }] : []),
+  ...(canUndo() && history().length >= (game.turn() === you ? 2 : 1) ? [{ label: '↶ Desfés', run: takeBack, kind: 'help' as const, id: 'undo' }] : []),
 ];
 
 /** The endgame guide for the pieces left on the board. */
