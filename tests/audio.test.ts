@@ -25,11 +25,13 @@ it('llegeix la notació com a paraules', () => {
 
 it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Porta a mat: a3 Rh7 Dh1#.')).toBe('Porta a mat: a tres, rei hac set, dama hac u escac i mat.');
-  expect(speechText('Miro què vol el rival…')).toBe('Miro kè vol el rival.');
+  expect(speechText('Miro què vol el rival…')).toBe('Miro kè bòl el rival.');
   // «que», «què», «qui», «aquesta» amb so de k; «vols», no «volums».
   expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè bòls? Saps ke akesta és la casella ke ataca? Kina?');
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Comencem!')).toBe('Comensèm!');
+  expect(speechText('Què vol el rival amb Cb4?')).toBe('Kè bòl el rival amb cavall bé quatre?');
+  expect(speechText('Vol guanyar volum')).toBe('Bòl guanyar volum');
   expect(speechText('Per què t’ajuda: vols veure-la?')).toBe('Per kè tajuda: bòls veure-la?');
   // Un respir curt entre «peó» i la lletra, sense coma.
   expect(pieces(speechText('exd4'))).toEqual([{ text: 'peó', pause: 120 }, { text: 'é per dé quatre', pause: 800 }]);

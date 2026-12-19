@@ -38,7 +38,8 @@ export function speechText(text: string): string {
     .replace(/Qu(?=[eèéiíï])/g, 'K')
     .replace(/qu(?=[eèéiíï])/g, 'k')
     // «vols» is read as the abbreviation of «volums»; «bòls» sounds the same in Catalan.
-    .replace(/\b(V|v)ols\b/g, (_, v: string) => (v === 'V' ? 'Bòls' : 'bòls'))
+    // «vol» and «vols» are read as abbreviations of «volum(s)»; «bòl(s)» sounds the same in Catalan.
+    .replace(/\b(V|v)ol(s?)\b/g, (_, v: string, s: string) => `${v === 'V' ? 'B' : 'b'}òl${s}`)
     // An elided pronoun read on its own («te ajuda»): join it to the verb.
     .replace(/\b([tTmMsS])[’'](?=[aeiouàèéíòóúh])/g, '$1')
     .replace(/\b(C|c)omencem\b/g, '$1omensèm')
