@@ -6,23 +6,29 @@ export function chooseVoice<T extends Voice>(voices: T[]): T | undefined {
 }
 
 const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alfil', C: 'cavall' };
+/** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
+const FILE: Record<string, string> = { a: 'a', b: 'be', c: 'ce', d: 'de', e: 'e', f: 'efa', g: 'ge', h: 'hac' };
+const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
+const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
+const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join(' ');
 
-/** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per f7, escac». */
+/** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
   return text
     .replace(/\bO-O-O\b/g, 'enroc llarg')
     .replace(/\bO-O\b/g, 'enroc curt')
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
       (all, piece: string | undefined, from: string, take: string, to: string, promo: string | undefined, check: string | undefined) => {
-        if (!piece && !take && !promo && !check && !from) return all; // a plain square stays as it is
-        const words = [piece ? NAMES[piece] : from ? `peó ${from}` : 'peó'];
-        if (piece && from) words.push(from);
-        words.push(take ? `per ${to}` : to);
+        if (!piece && !take && !promo && !check && !from) return all; // a plain square: spelled below
+        const words = [piece ? NAMES[piece] : from ? `peó ${origin(from)}` : 'peó'];
+        if (piece && from) words.push(origin(from));
+        words.push(take ? `per ${square(to)}` : square(to));
         if (promo) words.push(`corona ${NAMES[promo]}`);
         if (check) words.push(check === '#' ? 'escac i mat' : 'escac');
         return words.join(' ');
       })
-    .replace(/[★✓]+/g, '')
+    .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
+    .replace(/[★☆●○✓]+/g, '')
     .replace(/\?\?|\?!|…/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -31,6 +37,13 @@ export function speechText(text: string): string {
 let request = 0;
 let active: SpeechSynthesisUtterance | undefined;
 let player: HTMLAudioElement | undefined;
+/** Messages are read one after another, never cut: the queue and how many are waiting or playing. */
+let queue: Promise<void> = Promise.resolve();
+let pending = 0;
+let finish: (() => void) | undefined;
+
+/** Still reading (or about to): the rival waits for the voice to finish. */
+export const speaking = () => pending > 0;
 
 export function stop() {
   request++;
@@ -38,31 +51,60 @@ export function stop() {
   active = undefined;
   if (player) player.pause();
   player = undefined;
+  finish?.();
 }
 
-export async function speak(text: string): Promise<string | void> {
+/** Reads now, cutting whatever was being read (the 🔊 button). */
+export function speak(text: string): Promise<string | void> {
   stop();
-  if (!text) return;
+  return enqueue(text);
+}
+
+/** Reads after whatever is being read (automatic reading of new messages). */
+export function enqueue(text: string): Promise<string | void> {
+  if (!text) return Promise.resolve();
   const token = request;
-  const system = globalThis.speechSynthesis;
-  const local = chooseVoice(system?.getVoices().filter((v) => v.localService) || []);
-  if (local) {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ca-ES';
-    u.voice = local;
-    u.rate = 0.92;
-    active = u;
-    system.speak(u);
-    return;
-  }
-  try {
-    const library = await import('./voice-fallback');
-    if (token !== request) return;
-    const audio = await library.renderVoice(text);
-    if (token !== request) return;
-    player = audio;
-    await audio.play();
-  } catch {
-    if (token === request) return 'No s’ha pogut reproduir la veu catalana.';
-  }
+  pending++;
+  let error: string | void;
+  const run = queue.then(async () => { if (token === request) error = await play(text, token); }).finally(() => { pending--; });
+  queue = run.catch(() => {});
+  return run.then(() => error);
+}
+
+/** Plays one text; resolves when it has finished (or was stopped). */
+function play(text: string, token: number): Promise<string | void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (e?: string) => { if (done) return; done = true; finish = undefined; clearTimeout(guard); resolve(e); };
+    finish = () => end();
+    // Some browsers never fire «end»: never block the game for longer than the text could take.
+    const guard = setTimeout(() => end(), 4000 + text.length * 110);
+    const system = globalThis.speechSynthesis;
+    const local = chooseVoice(system?.getVoices().filter((v) => v.localService) || []);
+    if (local) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ca-ES';
+      u.voice = local;
+      u.rate = 0.92;
+      u.onend = () => end();
+      u.onerror = () => end();
+      active = u;
+      system.speak(u);
+      return;
+    }
+    void (async () => {
+      try {
+        const library = await import('./voice-fallback');
+        if (token !== request) return end();
+        const audio = await library.renderVoice(text);
+        if (token !== request) return end();
+        player = audio;
+        audio.onended = () => end();
+        audio.onerror = () => end();
+        await audio.play();
+      } catch {
+        end(token === request ? 'No s’ha pogut reproduir la veu catalana.' : undefined);
+      }
+    })();
+  });
 }

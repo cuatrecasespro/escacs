@@ -485,3 +485,35 @@ test('també pregunta per les oportunitats: pista i fletxa verda només si no la
   await expect(title(page)).toHaveText('Mira la fletxa verda');
   await expect(page.locator('svg.cg-shapes line').first()).toBeAttached();
 });
+
+test('llegint en veu alta, el rival espera que la veu acabi', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('escac.voice', '1');
+    // Una veu catalana falsa que no acaba fins que el test ho diu.
+    const pending: SpeechSynthesisUtterance[] = [];
+    const w = window as unknown as { __said: string[]; __finish: () => void };
+    w.__said = [];
+    w.__finish = () => { for (const u of pending.splice(0)) u.onend?.(new Event('end') as SpeechSynthesisEvent); };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); pending.push(u); },
+      cancel: () => { pending.splice(0); },
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; constructor(t: string) { this.text = t; } } });
+  });
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await page.evaluate(() => (window as unknown as { __finish: () => void }).__finish());
+  await type(page, 'Ac4');
+  // L'entrenador ja ha comentat la jugada (i la veu la llegeix).
+  await expect(page.locator('#chat .msg.you')).toHaveCount(1);
+  await expect(page.locator('#chat > .msg.from-coach:not(.typing)')).toHaveCount(2, { timeout: 20_000 });
+  await page.waitForTimeout(2500);
+  // La veu encara llegeix: el rival no ha mogut.
+  await expect(page.locator('#moves .mv')).toHaveCount(1);
+  const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
+  expect(said).not.toMatch(/\b[a-h][1-8]\b/);
+  // Quan acaba de llegir, el rival juga.
+  for (let i = 0; i < 6; i++) { await page.evaluate(() => (window as unknown as { __finish: () => void }).__finish()); await page.waitForTimeout(300); }
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 20_000 });
+});

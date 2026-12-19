@@ -6,7 +6,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import { QUALITY, isSlip, legalDests, winPercent, type Quality } from './analysis';
 import { sanCa } from './chessca';
-import { speak, speechText, stop as stopVoice } from './audio';
+import { enqueue, speak, speaking, speechText } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -187,6 +187,8 @@ export async function readPause(el: HTMLElement, live: () => boolean, hold = 250
   } finally { rivalThinking = null; updateNudge(); }
   const until = atOnce ? Math.max(performance.now() + hold, posted + reading) : performance.now() + hold;
   while (live() && el.isConnected && performance.now() < until) await tick();
+  // Reading aloud: the rival doesn't move until the voice has finished.
+  while (live() && speaking()) await tick();
 }
 
 /*
@@ -304,8 +306,8 @@ export function say(m: Say): HTMLElement {
   bubble.append(ear);
   post(bubble);
   lastSpoken = spoken;
-  if (m.quiet) stopVoice();
-  else if (voice.auto) void speak(speechText(lastSpoken));
+  // Read in order, one after another (a quiet message is just not read; it doesn't cut the one playing).
+  if (!m.quiet && voice.auto) void enqueue(speechText(lastSpoken));
   return bubble;
 }
 
