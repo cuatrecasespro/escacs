@@ -637,27 +637,6 @@ function lesson(played: Move, before: string, best: Line, explanation: string | 
 }
 
 /** Answers to a «Compte» warning: «Ho veig» or a slower explanation shown on the example board. */
-/**
- * After the rival's move: let the learner find the threat. «Ho veig» ends it; «No ho veig» gives a hint
- * (where to look); only if they still don't see it, the threat is shown on the board and explained.
- */
-function seeThreat(threat: Threat, nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
-  const seen = () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' });
-  const show = () => {
-    if (phase === 'you') renderAll(arrows, true);
-    say({ title: 'Mira la fletxa vermella', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn', options: dangerChoices(nf, pv, arrows) });
-  };
-  const hint = () => {
-    const c = threat.move.captured;
-    const text = threat.kind === 'mate'
-      ? 'Mira el teu rei. Quines peces del rival s’hi poden acostar, i amb quina jugada?'
-      : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(threat.move.to)}. Està segur? Mira quines peces del rival hi poden arribar.`
-        : `Fixa’t en ${PIECE[threat.move.piece][0]} ${fromSq(threat.move.from)} del rival. On pot anar?`;
-    say({ title: 'Una pista', text, tone: 'question', options: [{ label: 'Ara ho veig', run: seen }, { label: 'Encara no', run: show }] });
-  };
-  return [{ label: 'Ho veig', run: seen }, { label: 'No ho veig', run: hint }];
-}
-
 function dangerChoices(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
   return [
     { label: 'Ho veig', run: () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' }) },
@@ -768,26 +747,127 @@ async function rivalMove() {
   const fresh = lingering ? null : threat;
 
   asked++;
-  const quiz = settings.ask && !m.captured && (fresh || asked >= 3) ? rivalIdeaQuiz(m, you, fresh, stopped, Math.random, settings.level) : null;
   const arrows = threat ? [arrow(threat.move.from, threat.move.to, 'red')] : [];
+  const title = `El rival ha jugat ${sanCa(m.san)}`;
+  const text = [why || describe(m)];
+  if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
+  // Questions off: the coach just tells the threat.
+  if (threat && !settings.ask) {
+    text.push(lingering ? `L’amenaça d’abans continua. ${threat.text}` : threat.text, 'Com t’hi defenses?');
+    yourTurn({ title, text, tone: 'warn', options: dangerChoices(nf!, threatPv, arrows) }, arrows);
+    return;
+  }
+  // A threat is never told: a generic question first (see `seeThreat`).
+  if (threat) {
+    asked = 0;
+    text.push(Q_RIVAL);
+    yourTurn({ title, text, tone: 'question', options: seeThreat(threat, nf!, threatPv, arrows) }, [], true);
+    return;
+  }
+  // No threat: an opportunity for the learner, the rival's idea, or now and then a trick question.
+  const chance = settings.ask ? await opportunity(game.fen(), m) : null;
+  if (t !== token) return;
+  if (chance) {
+    asked = 0;
+    text.push(Q_CHANCE);
+    yourTurn({ title, text, tone: 'question', options: seeChance(chance) }, [], true);
+    return;
+  }
+  const quiz = settings.ask && !m.captured && asked >= 3 ? rivalIdeaQuiz(m, you, null, stopped, Math.random, settings.level) : null;
   if (quiz) {
     asked = 0;
     phase = 'question';
-    say({ title: `El rival ha jugat ${sanCa(m.san)}`, text: describe(m), tone: 'neutral', status: 'Pregunta' });
+    say({ title, text: describe(m), tone: 'neutral', status: 'Pregunta' });
     revealBoard();
-    ask(quiz, (ok) => {
-      if (lingering) say({ title: 'Abans de moure', text: 'Què vol fer el rival ara?', tone: 'question', options: seeThreat(threat!, nf!, threatPv, arrows) });
-      yourTurn(undefined, lingering ? [] : arrows, true);
-      if (!lingering && threat && !ok) setOptions(dangerChoices(nf!, threatPv, arrows));
-    });
+    ask(quiz, () => yourTurn(undefined, [], true));
     return;
   }
-  const text = [why || describe(m)];
-  if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
-  // A threat is not told: the learner is asked to find it first (see `seeThreat`).
-  // Generic on purpose: the learner has to find out by themselves whether, and what, the rival threatens.
-  if (threat) text.push('Abans de moure: què vol fer el rival ara?');
-  yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'question' : 'neutral', options: threat ? seeThreat(threat, nf!, threatPv, arrows) : undefined }, [], !!threat);
+  if (settings.ask && (asked >= 2 || TRICK >= 1) && Math.random() < TRICK) {
+    asked = 0;
+    const rival = Math.random() < 0.5;
+    text.push(rival ? Q_RIVAL : Q_CHANCE);
+    yourTurn({ title, text, tone: 'question', options: trick(rival) }, [], true);
+    return;
+  }
+  yourTurn({ title, text, tone: 'neutral' });
+}
+
+/* ------------------------------------------- questions after the rival's move */
+
+/* Generic on purpose: the wording never says whether there is something to find. */
+const Q_RIVAL = 'Abans de moure: què vol fer el rival ara?';
+const Q_CHANCE = 'Abans de moure: tens alguna jugada forta?';
+/** How often a question comes when there is nothing to find (`?trampa=0` for tests). */
+const TRICK = Number(new URLSearchParams(location.search).get('trampa') ?? 0.25);
+
+/** A concrete win for the learner now (mate, or material), not just taking back what the rival took. */
+async function opportunity(fen: string, rivalMove: Move): Promise<Threat | null> {
+  const pv = (await engines().coach.search(fen, { movetime: 600 })).lines[0]?.uci ?? [];
+  const chance = explainThreat(fen, pv, you);
+  if (!chance || (chance.kind === 'capture' && rivalMove.captured && chance.move.to === rivalMove.to)) return null;
+  return chance;
+}
+
+/** «No ho veig» → a hint (where to look); «Encara no» → shown on the board. */
+function stepwise(seen: () => void, hint: () => string, show: () => void, none: string): Choice[] {
+  const giveHint = (prefix?: string) => say({
+    title: 'Una pista', text: prefix ? [prefix, hint()] : hint(), tone: 'question',
+    options: [{ label: 'Ara ho veig', run: seen }, { label: 'Encara no', run: show }],
+  });
+  return [
+    { label: 'Ho veig', run: seen },
+    { label: 'No ho veig', run: () => giveHint() },
+    { label: none, run: () => giveHint('Mira-ho millor: n’hi ha.') },
+  ];
+}
+
+/**
+ * After the rival's move: let the learner find the threat. «Ho veig» ends it; «No ho veig» gives a hint
+ * (where to look); only if they still don't see it, the threat is shown on the board and explained.
+ */
+function seeThreat(threat: Threat, nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]): Choice[] {
+  return stepwise(
+    () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' }),
+    () => {
+      const c = threat.move.captured;
+      return threat.kind === 'mate'
+        ? 'Mira el teu rei. Quines peces del rival s’hi poden acostar, i amb quina jugada?'
+        : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(threat.move.to)}. Està segur? Mira quines peces del rival hi poden arribar.`
+          : `Fixa’t en ${PIECE[threat.move.piece][0]} ${fromSq(threat.move.from)} del rival. On pot anar?`;
+    },
+    () => {
+      if (phase === 'you') renderAll(arrows, true);
+      say({ title: 'Mira la fletxa vermella', text: [threat.text, 'Com ho pots evitar?'], tone: 'warn', options: dangerChoices(nf, pv, arrows) });
+    },
+    'No hi veig cap perill',
+  );
+}
+
+/** The same steps for a chance of the learner's own (green arrow at the end). */
+function seeChance(chance: Threat): Choice[] {
+  const c = chance.move.captured;
+  return stepwise(
+    () => say({ title: 'Perfecte', text: 'Comprova-la bé i juga-la.', tone: 'question', tag: 'Resposta' }),
+    () => chance.kind === 'mate'
+      ? 'Mira el rei del rival. Quines de les teves peces s’hi poden acostar? Comença pels escacs.'
+      : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(chance.move.to)} del rival. Està ben defensat?`
+        : `Fixa’t en ${PIECE[chance.move.piece][0]} ${fromSq(chance.move.from)}. On pot anar que faci més mal?`,
+    () => {
+      if (phase === 'you') renderAll([arrow(chance.move.from, chance.move.to, 'green')], true);
+      say({ title: 'Mira la fletxa verda', text: [chance.text, 'Pensa per què funciona i juga-la.'], tone: 'question', tag: 'Resposta' });
+    },
+    'No n’hi ha cap',
+  );
+}
+
+/** A trick question: this time there is nothing to find, and «no n'hi ha cap» is the right answer. */
+function trick(rival: boolean): Choice[] {
+  const nothing = rival ? 'Aquesta vegada el rival no amenaça res concret.' : 'Aquesta vegada no hi ha cap jugada que guanyi res.';
+  return [
+    { label: 'Ho veig', run: () => say({ title: 'Mira-ho bé', text: [nothing, 'Saber veure que no hi ha res també compta. Juga amb calma.'], tone: 'question', tag: 'Resposta' }) },
+    { label: 'No ho veig', run: () => say({ title: 'Normal', text: [nothing, 'Juga amb calma: millora una peça.'], tone: 'question', tag: 'Resposta' }) },
+    { label: rival ? 'No hi veig cap perill' : 'No n’hi ha cap', run: () => say({ title: 'Exacte!', text: nothing, tone: 'question', tag: CORRECT }) },
+  ];
 }
 
 /* ----------------------------------------------------------------- end */

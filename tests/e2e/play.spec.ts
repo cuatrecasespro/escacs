@@ -422,13 +422,17 @@ test('desfer jugades és opcional i està desactivat per defecte', async ({ page
 });
 
 test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal, es mostra', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 1, stop: false, ask: false })));
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 1, stop: false, ask: true })));
   // Ta8+ obliga Rf7, que ataca el cavall d'e6 sense defensa.
   await page.goto(fenUrl('6k1/R7/4N3/8/8/3B4/8/K7 w - - 0 1'));
   await waitYourTurn(page);
   await type(page, 'Ta8+');
-  await expect(title(page)).toHaveText(/El rival ha jugat R?f7/, { timeout: 30_000 });
-  const ask = page.locator('#chat > .msg.from-coach').last();
+  // Si la valora com a imprecisió, l'entrenador s'espera: «Segueix».
+  const next = page.getByRole('button', { name: 'Segueix' });
+  const ask = page.locator('#chat > .msg.from-coach', { hasText: 'El rival ha jugat' }).last();
+  await expect(next.or(ask)).toBeVisible({ timeout: 30_000 });
+  if (await next.isVisible()) await next.click();
+  await expect(ask).toContainText('Abans de moure: què vol fer el rival ara?', { timeout: 30_000 });
   await expect(ask).toHaveAttribute('data-tone', 'question');
   await expect(ask).toContainText('què vol fer el rival ara?');
   await expect(ask).not.toContainText('amenaça');
@@ -436,9 +440,42 @@ test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal
   await page.getByRole('button', { name: 'No ho veig' }).click();
   await expect(title(page)).toHaveText('Una pista');
   await expect(coach(page)).toContainText('cavall d’e6');
+  await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
   await page.getByRole('button', { name: 'Encara no' }).click();
   await expect(title(page)).toHaveText('Mira la fletxa vermella');
   await expect(page.locator('svg.cg-shapes line').first()).toBeAttached();
   await expect(page.locator('#chat > .msg.from-coach').last()).toHaveAttribute('data-tone', 'warn');
   await expect(page.getByRole('button', { name: 'No entenc el perill' })).toBeVisible();
+});
+
+test('pregunta trampa: sense res a trobar, «no n’hi ha cap» és la resposta bona', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 1, stop: false, ask: true })));
+  // Rei i peó contra rei: Ra7 és forçada i no hi ha res a trobar. Amb trampa=1 la pregunta surt sempre.
+  await page.goto(fenUrl('k7/2K5/8/8/8/8/7P/8 w - - 0 1', 0, 1));
+  await waitYourTurn(page);
+  await type(page, 'h3');
+  const q = page.locator('#chat > .msg.from-coach', { hasText: /Abans de moure: (què vol fer el rival ara|tens alguna jugada forta)\?/ }).last();
+  await expect(q).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
+  await page.getByRole('button', { name: /No hi veig cap perill|No n’hi ha cap/ }).click();
+  await expect(title(page)).toHaveText('Exacte!');
+});
+
+test('també pregunta per les oportunitats: pista i fletxa verda només si no la veu', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 1, stop: false, ask: true })));
+  // Després d'a3, Rh7 és forçada i les blanques tenen mat (Dh1#).
+  await page.goto(fenUrl('7k/5K2/8/8/8/8/P7/2Q5 w - - 0 1'));
+  await waitYourTurn(page);
+  await type(page, 'a3');
+  const q = page.locator('#chat > .msg.from-coach', { hasText: 'Abans de moure: tens alguna jugada forta?' }).last();
+  await expect(q).toBeVisible({ timeout: 30_000 });
+  await expect(q).toHaveAttribute('data-tone', 'question');
+  await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
+  await page.getByRole('button', { name: 'No ho veig' }).click();
+  await expect(title(page)).toHaveText('Una pista');
+  await expect(coach(page)).toContainText('Mira el rei del rival');
+  await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Encara no' }).click();
+  await expect(title(page)).toHaveText('Mira la fletxa verda');
+  await expect(page.locator('svg.cg-shapes line').first()).toBeAttached();
 });

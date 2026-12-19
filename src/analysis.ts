@@ -164,7 +164,8 @@ export function explainThreat(nullFen: string, pv: string[], you?: Color): Threa
   const t = moves[0];
   if (!t) return null;
   const who = you && t.color === you ? 'Tu podries jugar' : 'El rival amenaça';
-  const mates = moves.findIndex((m) => m.san.endsWith('#'));
+  // Only a mate by the side that threatens (the line may end in the other side mating).
+  const mates = moves.findIndex((m) => m.san.endsWith('#') && m.color === t.color);
   const bigCapture = t.captured && VALUE[t.captured] >= 3;
   const gain = -materialSwing(nullFen, moves, 3, t.color === 'w' ? 'b' : 'w');
   if (mates === 0) return { move: t, kind: 'mate', text: `${who} mat amb ${sanCa(t.san)}. ${describe(t)}`.replace('jugar mat', 'fer mat') };

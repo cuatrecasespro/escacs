@@ -13,4 +13,4 @@ export async function waitYourTurn(page: Page, timeout = 30_000) {
   await expect(page.locator('#chat .turn-help')).toHaveCount(1, { timeout });
 }
 
-export const fenUrl = (fen: string, pause = 0) => `./?pausa=${pause}&fen=${encodeURIComponent(fen)}`;
+export const fenUrl = (fen: string, pause = 0, trick = 0) => `./?pausa=${pause}&trampa=${trick}&fen=${encodeURIComponent(fen)}`;
