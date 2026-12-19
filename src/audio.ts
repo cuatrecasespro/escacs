@@ -35,6 +35,7 @@ export function speechText(text: string): string {
     .replace(/Qu(?=[eèéiíï])/g, 'K')
     .replace(/qu(?=[eèéiíï])/g, 'k')
     .replace(/\b(V|v)ols\b/g, '$1òls')
+    .replace(/\b(C|c)omencem\b/g, '$1omensèm')
     .replace(/[★☆●○✓]+/g, '')
     .replace(/…/g, '.')
     .replace(/\?\?|\?!/g, ' ')

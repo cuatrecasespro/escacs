@@ -28,6 +28,7 @@ it('la veu respecta punts, comes i paràgrafs', () => {
   // «que», «què», «qui», «aquesta» amb so de k; «vols», no «volums».
   expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè vòls? Saps ke akesta és la casella ke ataca? Kina?');
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
+  expect(speechText('Comencem!')).toBe('Comensèm!');
   expect(speechText('Exacte!\nTenies raó, era la dama.')).toBe('Exacte!\nTenies raó, era la dama.');
   expect(pieces('Exacte!\nTenies raó, era la dama. Juga-la.')).toEqual([
     { text: 'Exacte!', pause: 800 },
