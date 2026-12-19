@@ -99,6 +99,10 @@ export function nextOwn(moves: Move[]): Move | null {
  * Why a move fails: the opponent's best reply line, starting from the position
  * after the questionable move. `you` is the side that made it.
  */
+/** Moves shown in a «continuació» line (the coach's level sets it). */
+let PLIES = 4;
+export const setLinePlies = (n: number) => { PLIES = n; };
+
 export function explainRefutation(fenAfter: string, pv: string[], you: Color): string {
   const moves = replay(fenAfter, pv.slice(0, 8));
   const reply = moves[0];
@@ -119,7 +123,7 @@ export function explainRefutation(fenAfter: string, pv: string[], you: Color): s
     return `${lead} Després de ${lineSan(moves.slice(0, 4))}, perds material${what}.`;
   }
   if (reply.san.endsWith('+')) return `${lead} Amb aquest escac et pren la iniciativa.`;
-  return `${lead} La continuació seria ${lineSan(moves.slice(0, 4))}.`;
+  return `${lead} La continuació seria ${lineSan(moves.slice(0, PLIES))}.`;
 }
 
 export interface Refutation { uci: string; san: string; mate: boolean }
@@ -148,7 +152,7 @@ export function explainBest(fen: string, pv: string[], you: Color, refutation?: 
   else {
     const gain = materialSwing(fen, moves, 4, you);
     if (gain >= 2) parts.push(`Guanya material: ${lineSan(moves.slice(0, 4))}.`);
-    else if (moves.length > 1) parts.push(`Una continuació possible: ${lineSan(moves.slice(0, 4))}.`);
+    else if (moves.length > 1) parts.push(`Una continuació possible: ${lineSan(moves.slice(0, PLIES))}.`);
   }
   return parts.join(' ');
 }

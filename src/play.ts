@@ -3,7 +3,7 @@
 // (answered with options or on the board) and explains plans.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
 import {
-  QUALITY, classify, cpOf, winPercent, materialSwing, evalPhrase, explainDanger, explainGood, type Alternatives, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, whiteCp,
+  QUALITY, classify, cpOf, winPercent, materialSwing, evalPhrase, explainDanger, explainGood, type Alternatives, judgeMove, missedCapture, explainBest, explainRefutation, explainThreat, isSlip, isTactic, nextOwn, refutationOf, setLinePlies, whiteCp,
   type Line, type Quality, type Threat,
 } from './analysis';
 import { PIECE, describe, fromSq, hanging, lineSan, nullMove, other, replay, sanCa } from './chessca';
@@ -12,6 +12,7 @@ import { KIND_NAME, endgameGuide, endgameKind, isEndgame, type EndgameKind } fro
 import { newId, saveGame } from './library';
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
+import { coachFor, trimText } from './coach';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
   CORRECT, RETRY, arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
@@ -20,9 +21,10 @@ import {
 
 export interface Level { name: string; desc: string; elo?: number; skill?: number; movetime: number }
 export const LEVELS: Level[] = [
-  { name: 'Aprenent', desc: 'Fa jugades raonables però s’equivoca sovint.', skill: 3, movetime: 250 },
-  { name: 'Club', desc: 'Com un jugador de club (≈1500 Elo).', elo: 1500, movetime: 450 },
-  { name: 'Fort', desc: 'Un rival sòlid de torneig (≈1900 Elo).', elo: 1900, movetime: 700 },
+  { name: 'Aprenent', desc: 'S’equivoca sovint. L’entrenador et guia pas a pas, amb pistes clares.', skill: 3, movetime: 250 },
+  { name: 'Club', desc: 'Com un jugador de club (≈1500 Elo). Preguntes i explicacions completes.', elo: 1500, movetime: 450 },
+  { name: 'Fort', desc: 'Un rival sòlid de torneig (≈1900 Elo). Preguntes més difícils, pistes generals.', elo: 1900, movetime: 700 },
+  { name: 'Expert', desc: 'Un rival molt fort (≈2300 Elo). L’entrenador només t’atura als errors greus.', elo: 2300, movetime: 1000 },
 ];
 
 export interface Settings { color: Color | 'r'; level: number; stop: boolean; ask: boolean }
@@ -55,6 +57,8 @@ let openDialog: () => void = () => {};
 let onLibrary: () => void = () => {};
 
 const level = () => LEVELS[settings.level] ?? LEVELS[1]!;
+/** How the coach talks at this level. */
+const style = () => coachFor(settings.level);
 const history = () => game.history({ verbose: true });
 const live = (t: number) => () => t === token;
 
@@ -121,7 +125,8 @@ export function startGame(s: Settings, fen?: string) {
   board.orientation = you;
   clearChat();
   renderAll();
-  const intro = `Jugues amb ${you === 'w' ? 'blanques' : 'negres'} contra Stockfish de nivell ${level().name.toLowerCase()}. Jo seré al teu costat: miraré cada jugada, et faré preguntes i t’explicaré els plans.`;
+  setLinePlies(style().plies);
+  const intro = `Jugues amb ${you === 'w' ? 'blanques' : 'negres'} contra Stockfish de nivell ${level().name.toLowerCase()}. Jo seré al teu costat. ${style().intro}`;
   if (game.turn() === you) yourTurn({ title: 'Comencem!', text: [intro, 'Mou una peça al tauler o escriu la jugada.'] });
   else { say({ title: 'Comencem!', text: [intro, 'Comença el rival.'], status: 'Pensant' }); void rivalMove(); }
 }
@@ -256,7 +261,7 @@ async function findMoveCheck(fen: string, ply: number, top: Line | undefined, t:
   if (t !== token || phase !== 'you' || game.fen() !== fen || busy) return;
   const others = r.lines.map((l) => ({ move: replay(fen, l.uci.slice(0, 1))[0]!, win: winPct(l) })).filter((c) => c.move);
   const gainText = mates ? `Porta a mat: ${lineSan(line.slice(0, mateAt + 1))}.` : `Guanya material: ${lineSan(line.slice(0, 4))}.`;
-  const quiz = findMoveQuiz(fen, { move: best, win: winPct(top) }, others, gainText, settings.level);
+  const quiz = findMoveQuiz(fen, { move: best, win: winPct(top) }, others, gainText, settings.level, Math.random, style().decoys);
   if (!quiz) return;
   lastDangerPly = ply;
   askedAbout = new Set([best.lan]);
@@ -280,7 +285,7 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
       say({ title: 'Exacte!', text: q.answer, tone: 'question', tag: CORRECT, options: [] });
       then(true);
       if (keepBoard) turnBox();
-    } else if (++tries < 2) {
+    } else if (++tries < style().tries) {
       say({ title: 'No ben bé. Torna-hi.', tone: 'question', tag: RETRY, options: choices() });
     } else {
       for (const s of q.squares) marks[s] = 'target';
@@ -292,7 +297,7 @@ function ask(q: Quiz, then: (ok: boolean) => void, keepBoard = false) {
   };
   const choices = (): Choice[] => [
     ...q.options.map((o) => ({ label: o.label, run: () => choose(o.correct) })),
-    { label: 'No ho sé', run: () => { tries = 2; choose(false); } },
+    { label: 'No ho sé', run: () => { tries = 99; choose(false); } },
   ];
   say({ title: q.prompt, text: keepBoard ? 'Respon si vols, o mou directament si ja ho tens clar.' : undefined, tone: 'question', options: choices() });
 }
@@ -310,15 +315,18 @@ async function giveHint(fromChip = false) {
   if (!move) return;
   if (hint === 1) {
     const mine = hanging(fen, you);
+    const general = style().hint === 'general';
     const text = /[+#]$/.test(move.san) || move.captured
-      ? 'Hi ha una jugada forçant. Repassa tots els escacs i totes les captures que tens.'
-      : mine.length ? `Compte: ${PIECE[mine[0]!.type][0]} ${fromSq(mine[0]!.square)} pot caure. Protegeix-ho o fes alguna cosa més forta.`
-      : 'No hi ha res urgent. Pensa un pla: quina peça fa menys feina, i on estaria millor?';
+      ? (general ? 'Busca jugades forçants.' : 'Hi ha una jugada forçant. Repassa tots els escacs i totes les captures que tens.')
+      : mine.length ? (general ? 'Alguna cosa teva està en perill.' : `Compte: ${PIECE[mine[0]!.type][0]} ${fromSq(mine[0]!.square)} pot caure. Protegeix-ho o fes alguna cosa més forta.`)
+      : general ? 'No hi ha res urgent: millora la posició.' : 'No hi ha res urgent. Pensa un pla: quina peça fa menys feina, i on estaria millor?';
     say({ title: 'Pista 1', text, tone: 'neutral', tag: 'Pista' });
     turnBox();
   } else if (hint === 2) {
-    board.annotate([], { [move.from]: 'hint' });
-    say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'neutral', tag: 'Pista' });
+    if (style().markHint) {
+      board.annotate([], { [move.from]: 'hint' });
+      say({ title: 'Pista 2', text: `Fixa’t en ${PIECE[move.piece][0]} ${fromSq(move.from)}. On pot anar que faci més feina?`, tone: 'neutral', tag: 'Pista' });
+    } else say({ title: 'Pista 2', text: `La jugada es fa amb ${({ p: 'un peó', n: 'un cavall', b: 'un alfil', r: 'una torre', q: 'la dama', k: 'el rei' })[move.piece]}. Busca on fa més feina.`, tone: 'neutral', tag: 'Pista' });
     turnBox();
   } else {
     board.annotate([arrow(move.from, move.to, 'green')], {});
@@ -440,10 +448,17 @@ async function userMove(move: Move) {
   renderMoves(history(), quality, history().length);
   save();
   if (game.isGameOver()) { finish(); return; }
-  if (settings.stop && (q === 'mistake' || q === 'blunder')) { pause(move, before, best, played, q); return; }
+  if (settings.stop && style().stopOn.includes(q)) { pause(move, before, best, played, q); return; }
 
   const why = reasonText(reasons(move, { you, next: nextOwn(replay(before, played.uci.slice(0, 3))) }), 2);
   const badge = { label: QUALITY[q].label, quality: q };
+  if (q === 'inaccuracy' && !style().askOnInaccuracy) {
+    // Aprenent: just a short note, no stop (one thing at a time).
+    const better = replay(before, best.uci.slice(0, 1))[0];
+    say({ title: 'Jugable, però hi havia una cosa millor', badge, tone: 'warn', text: better ? `Era millor ${sanCa(better.san)}. Ho mirarem a la revisió.` : undefined });
+    await rivalMove();
+    return;
+  }
   if (q === 'inaccuracy') {
     say({
       title: 'Jugable, però hi havia una cosa millor', badge, tone: 'warn', status: 'Pregunta',
@@ -461,6 +476,9 @@ async function userMove(move: Move) {
   };
   if (isSlip(q)) {
     say({ title: praise[q], text: explainRefutation(game.fen(), played.uci.slice(1), you), badge, tone: slipTone(q) });
+  } else if (q === 'good' && !style().explainGood) {
+    // Expert: a good move needs no lesson.
+    say({ title: praise[q], badge, tone: 'good' });
   } else {
     // Why it is good: what it does, the rival threat it stops, and the idea to reuse.
     const threatBefore = nullMove(before);
@@ -470,7 +488,7 @@ async function userMove(move: Move) {
     // Why this move and not another one of the same piece: the worst alternative the engine finds.
     const alt = stopped ? {} : await worseAlternative(before, move, played);
     if (t !== token) return;
-    say({ title: praise[q], text: explainGood(before, played.uci, you, stopped, alt), badge, tone: 'good' });
+    say({ title: praise[q], text: trimText(explainGood(before, played.uci, you, stopped, alt), style()), badge, tone: 'good' });
   }
   await rivalMove();
 }
@@ -506,7 +524,7 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
     if (found) say({ title: 'Exacte, ho has vist!', tone: 'question', tag: CORRECT, quiet: true });
     say({
       title: found ? 'Per això era un error' : 'Mira què pot fer el rival',
-      text: [explainRefutation(after, refutation, you), evalPhrase(played.score, before.split(' ')[1] === 'w', you)],
+      text: [explainRefutation(after, refutation, you), ...(style().evaluation ? [evalPhrase(played.score, before.split(' ')[1] === 'w', you)] : [])],
       tone: slipTone(q), badge,
       actions: undoable([
         { label: 'Desfés i busca una altra jugada', run: () => takeBackOne(reply), kind: 'primary', id: 'retry', undo: true },
@@ -523,9 +541,9 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
       if (phase !== 'question') return;
       youSay(`Toco ${sq}`);
       if (sq === reply.from || sq === reply.to) { reveal(true); return; }
-      if (++tries >= 2) { reveal(false); return; }
+      if (++tries >= style().tries) { reveal(false); return; }
       board.annotate([], { [sq]: 'wrong' });
-      say({ title: 'No és aquesta', text: 'Busca una peça del rival que pugui capturar, fer escac o atacar alguna cosa grossa. Prova-ho una altra vegada.', tone: 'question', tag: RETRY });
+      say({ title: 'No és aquesta', text: style().retryTip ? 'Busca una peça del rival que pugui capturar, fer escac o atacar alguna cosa grossa. Prova-ho una altra vegada.' : 'Prova-ho una altra vegada.', tone: 'question', tag: RETRY });
     },
   });
   say({
@@ -567,9 +585,9 @@ function pauseMissed(move: Move, before: string, best: Line, missed: Move, q: Qu
       if (phase !== 'question') return;
       youSay(`Toco ${sq}`);
       if (sq === missed.to || sq === missed.from) { reveal(true); return; }
-      if (++tries >= 2) { reveal(false); return; }
+      if (++tries >= style().tries) { reveal(false); return; }
       board.annotate([], { [sq]: 'wrong' });
-      say({ title: 'No és aquesta', text: 'Mira quines peces del rival estan atacades i no tenen prou defensa.', tone: 'question', tag: RETRY });
+      say({ title: 'No és aquesta', text: style().retryTip ? 'Mira quines peces del rival estan atacades i no tenen prou defensa.' : 'Prova-ho una altra vegada.', tone: 'question', tag: RETRY });
     },
   });
   say({
@@ -759,8 +777,8 @@ async function rivalMove() {
   // A threat is never told: a generic question first (see `seeThreat`).
   if (threat) {
     asked = 0;
-    text.push(Q_RIVAL);
-    yourTurn({ title, text, tone: 'question', options: seeThreat(threat, nf!, threatPv, arrows) }, [], true);
+    // Only the question: the move's description («ataca el teu cavall…») would give the answer away.
+    yourTurn({ title, text: Q_RIVAL, tone: 'question', options: seeThreat(threat, nf!, threatPv, arrows) }, [], true);
     return;
   }
   // No threat: an opportunity for the learner, the rival's idea, or now and then a trick question.
@@ -768,8 +786,7 @@ async function rivalMove() {
   if (t !== token) return;
   if (chance) {
     asked = 0;
-    text.push(Q_CHANCE);
-    yourTurn({ title, text, tone: 'question', options: seeChance(chance) }, [], true);
+    yourTurn({ title, text: Q_CHANCE, tone: 'question', options: seeChance(chance) }, [], true);
     return;
   }
   const quiz = settings.ask && !m.captured && asked >= 3 ? rivalIdeaQuiz(m, you, null, stopped, Math.random, settings.level) : null;
@@ -781,11 +798,12 @@ async function rivalMove() {
     ask(quiz, () => yourTurn(undefined, [], true));
     return;
   }
-  if (settings.ask && (asked >= 2 || TRICK >= 1) && Math.random() < TRICK) {
+  const trickRate = TRICK ?? style().trick;
+  if (settings.ask && (asked >= 2 || trickRate >= 1) && Math.random() < trickRate) {
     asked = 0;
     const rival = Math.random() < 0.5;
-    text.push(rival ? Q_RIVAL : Q_CHANCE);
-    yourTurn({ title, text, tone: 'question', options: trick(rival) }, [], true);
+    // Worded exactly like a real question: nothing tells them apart.
+    yourTurn({ title, text: rival ? Q_RIVAL : Q_CHANCE, tone: 'question', options: trick(rival) }, [], true);
     return;
   }
   yourTurn({ title, text, tone: 'neutral' });
@@ -797,7 +815,9 @@ async function rivalMove() {
 const Q_RIVAL = 'Abans de moure: què vol fer el rival ara?';
 const Q_CHANCE = 'Abans de moure: tens alguna jugada forta?';
 /** How often a question comes when there is nothing to find (`?trampa=0` for tests). */
-const TRICK = Number(new URLSearchParams(location.search).get('trampa') ?? 0.25);
+const TRICK_PARAM = new URLSearchParams(location.search).get('trampa');
+/** The level sets it (`coach.ts`); the URL can force it. */
+const TRICK = TRICK_PARAM === null ? null : Number(TRICK_PARAM);
 
 /** A concrete win for the learner now (mate, or material), not just taking back what the rival took. */
 async function opportunity(fen: string, rivalMove: Move): Promise<Threat | null> {
@@ -829,6 +849,7 @@ function seeThreat(threat: Threat, nf: string, pv: string[], arrows: ReturnType<
     () => say({ title: 'Perfecte', text: 'Pensa com evitar-ho i mou quan ho tinguis.', tone: 'question', tag: 'Resposta' }),
     () => {
       const c = threat.move.captured;
+      if (style().hint === 'general') return threat.kind === 'mate' ? 'Mira la seguretat del teu rei.' : 'Repassa les captures i els atacs que té el rival.';
       return threat.kind === 'mate'
         ? 'Mira el teu rei. Quines peces del rival s’hi poden acostar, i amb quina jugada?'
         : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(threat.move.to)}. Està segur? Mira quines peces del rival hi poden arribar.`
@@ -847,7 +868,8 @@ function seeChance(chance: Threat): Choice[] {
   const c = chance.move.captured;
   return stepwise(
     () => say({ title: 'Perfecte', text: 'Comprova-la bé i juga-la.', tone: 'question', tag: 'Resposta' }),
-    () => chance.kind === 'mate'
+    () => style().hint === 'general' ? (chance.kind === 'mate' ? 'Mira la seguretat del rei del rival.' : 'Repassa les teves jugades forçants: escacs, captures i atacs.')
+      : chance.kind === 'mate'
       ? 'Mira el rei del rival. Quines de les teves peces s’hi poden acostar? Comença pels escacs.'
       : c ? `Fixa’t en ${PIECE[c][0]} ${fromSq(chance.move.to)} del rival. Està ben defensat?`
         : `Fixa’t en ${PIECE[chance.move.piece][0]} ${fromSq(chance.move.from)}. On pot anar que faci més mal?`,

@@ -130,8 +130,8 @@ export function moveLabel(m: Move): string {
  * `best` wins material or mates (checked by the engine); the decoys are tempting
  * moves (captures, checks, attacks) that the engine shows are clearly worse.
  */
-export function findMoveQuiz(fen: string, best: Candidate, others: Candidate[], gainText: string, level: number, rnd = Math.random): Quiz | null {
-  const n = level >= 2 ? 3 : 2;
+export function findMoveQuiz(fen: string, best: Candidate, others: Candidate[], gainText: string, level: number, rnd = Math.random, wrong = level >= 2 ? 3 : 2): Quiz | null {
+  const n = wrong;
   const decoys = others.filter((c) => c.move.lan !== best.move.lan && best.win - c.win >= 15)
     // The most tempting first: captures and checks, then the ones the engine likes most.
     .sort((a, b) => Number(!!b.move.captured || b.move.san.includes('+')) - Number(!!a.move.captured || a.move.san.includes('+')) || b.win - a.win)

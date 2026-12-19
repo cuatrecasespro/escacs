@@ -442,10 +442,13 @@ test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal
   await expect(ask).toHaveAttribute('data-tone', 'question');
   await expect(ask).toContainText('què vol fer el rival ara?');
   await expect(ask).not.toContainText('amenaça');
+  // La descripció de la jugada («ataca el teu cavall…») també donaria la resposta.
+  await expect(ask).not.toContainText('cavall');
   await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
   await page.getByRole('button', { name: 'No ho veig' }).click();
   await expect(title(page)).toHaveText('Una pista');
-  await expect(coach(page)).toContainText('cavall d’e6');
+  // Pista concreta (Club): o la peça atacada o la peça que ataca, amb la casella.
+  await expect(page.locator('#chat > .msg.from-coach').last()).toContainText(/cavall d’e6|rei de f7/);
   await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
   await page.getByRole('button', { name: 'Encara no' }).click();
   await expect(title(page)).toHaveText('Mira la fletxa vermella');
@@ -533,4 +536,29 @@ test('amb veu, si el navegador no arrenca a parlar, la partida no s’encalla', 
   await waitYourTurn(page);
   await type(page, 'e4');
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 15_000 });
+});
+
+test('nivell Expert: quart nivell, l’entrenador ho diu i les pistes són generals', async ({ page }) => {
+  await page.goto('./?pausa=0&trampa=0');
+  await page.locator('#start').click();
+  await expect(page.locator('#level-choices label')).toHaveCount(4);
+  await page.getByText('Expert', { exact: true }).click();
+  await page.getByRole('button', { name: 'Comença' }).click();
+  await expect(coach(page).first()).toContainText('només t’aturaré en els errors greus');
+  // La mateixa amenaça que a Club, però la pista no diu ni peça ni casella.
+  await page.evaluate(() => localStorage.setItem('escac.settings', JSON.stringify({ color: 'w', level: 3, stop: false, ask: true })));
+  await page.goto(fenUrl('6k1/R7/4N3/8/8/3B4/8/K7 w - - 0 1'));
+  await waitYourTurn(page);
+  await type(page, 'Ta8+');
+  const next = page.getByRole('button', { name: 'Segueix' });
+  const ask = page.locator('#chat > .msg.from-coach', { hasText: 'El rival ha jugat' }).last();
+  await expect(next.or(ask)).toBeVisible({ timeout: 30_000 });
+  if (await next.isVisible()) await next.click();
+  await expect(ask).toContainText('Abans de moure: què vol fer el rival ara?', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'No ho veig' }).click();
+  await expect(title(page)).toHaveText('Una pista');
+  const hint = page.locator('#chat > .msg.from-coach').last();
+  await expect(hint).toContainText('Repassa les captures');
+  await expect(hint).not.toContainText('e6');
+  await expect(ask).not.toContainText('cavall');
 });
