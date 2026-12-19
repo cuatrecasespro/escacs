@@ -24,12 +24,15 @@ it('llegeix la notació com a paraules', () => {
 
 it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Porta a mat: a3 Rh7 Dh1#.')).toBe('Porta a mat: a tres, rei hac set, dama hac u escac i mat.');
-  expect(speechText('Miro què vol el rival…')).toBe('Miro què vol el rival.');
+  expect(speechText('Miro què vol el rival…')).toBe('Miro kè vol el rival.');
+  // «que», «què», «qui», «aquesta» amb so de k; «vols», no «volums».
+  expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè vòls? Saps ke akesta és la casella ke ataca? Kina?');
+  expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Exacte!\nTenies raó, era la dama.')).toBe('Exacte!\nTenies raó, era la dama.');
   expect(pieces('Exacte!\nTenies raó, era la dama. Juga-la.')).toEqual([
-    { text: 'Exacte!', pause: 750 },
-    { text: 'Tenies raó,', pause: 180 },
-    { text: 'era la dama.', pause: 380 },
-    { text: 'Juga-la.', pause: 750 },
+    { text: 'Exacte!', pause: 800 },
+    { text: 'Tenies raó,', pause: 350 },
+    { text: 'era la dama.', pause: 500 },
+    { text: 'Juga-la.', pause: 800 },
   ]);
 });

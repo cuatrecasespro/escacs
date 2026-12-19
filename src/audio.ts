@@ -31,6 +31,10 @@ export function speechText(text: string): string {
         return words.join(' ');
       })
     .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
+    // Some Catalan voices say «qüe» for «que»/«què» and «volums» for «vols»: spell them as they sound.
+    .replace(/Qu(?=[eèéiíï])/g, 'K')
+    .replace(/qu(?=[eèéiíï])/g, 'k')
+    .replace(/\b(V|v)ols\b/g, '$1òls')
     .replace(/[★☆●○✓]+/g, '')
     .replace(/…/g, '.')
     .replace(/\?\?|\?!/g, ' ')
@@ -82,7 +86,7 @@ export function enqueue(text: string): Promise<string | void> {
 }
 
 /** Pauses (ms) after a comma-like stop, a sentence and a paragraph: some voices barely pause on their own. */
-const PAUSE = { comma: 180, sentence: 380, paragraph: 750 };
+const PAUSE = { comma: 350, sentence: 500, paragraph: 800 };
 
 /** Splits a text into short pieces, each followed by the pause its punctuation asks for. */
 export function pieces(text: string): { text: string; pause: number }[] {
