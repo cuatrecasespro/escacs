@@ -776,7 +776,7 @@ async function rivalMove() {
     say({ title: `El rival ha jugat ${sanCa(m.san)}`, text: describe(m), tone: 'neutral', status: 'Pregunta' });
     revealBoard();
     ask(quiz, (ok) => {
-      if (lingering) say({ title: 'I compte!', text: 'L’amenaça d’abans continua. La veus?', tone: 'question', options: seeThreat(threat!, nf!, threatPv, arrows) });
+      if (lingering) say({ title: 'Abans de moure', text: 'Què vol fer el rival ara?', tone: 'question', options: seeThreat(threat!, nf!, threatPv, arrows) });
       yourTurn(undefined, lingering ? [] : arrows, true);
       if (!lingering && threat && !ok) setOptions(dangerChoices(nf!, threatPv, arrows));
     });
@@ -785,7 +785,8 @@ async function rivalMove() {
   const text = [why || describe(m)];
   if (stopped) text.push(`També impedeix ${sanCa(stopped.san)}, que t’anava bé.`);
   // A threat is not told: the learner is asked to find it first (see `seeThreat`).
-  if (threat) text.push(lingering ? 'L’amenaça d’abans continua. La veus?' : 'Ara el rival amenaça alguna cosa. La veus?');
+  // Generic on purpose: the learner has to find out by themselves whether, and what, the rival threatens.
+  if (threat) text.push('Abans de moure: què vol fer el rival ara?');
   yourTurn({ title: `El rival ha jugat ${sanCa(m.san)}`, text, tone: threat ? 'question' : 'neutral', options: threat ? seeThreat(threat, nf!, threatPv, arrows) : undefined }, [], !!threat);
 }
 

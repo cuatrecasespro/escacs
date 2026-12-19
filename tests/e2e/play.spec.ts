@@ -430,8 +430,8 @@ test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal
   await expect(title(page)).toHaveText(/El rival ha jugat R?f7/, { timeout: 30_000 });
   const ask = page.locator('#chat > .msg.from-coach').last();
   await expect(ask).toHaveAttribute('data-tone', 'question');
-  await expect(ask).toContainText('La veus?');
-  await expect(ask).not.toContainText('amenaça R');
+  await expect(ask).toContainText('què vol fer el rival ara?');
+  await expect(ask).not.toContainText('amenaça');
   await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
   await page.getByRole('button', { name: 'No ho veig' }).click();
   await expect(title(page)).toHaveText('Una pista');
