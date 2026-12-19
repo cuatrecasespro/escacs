@@ -37,6 +37,9 @@ export const winPercent = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.003682
 export function judgeMove(fen: string, best: Line, played: Line, lan: string): Quality {
   const q = classify(cpOf(best.score), cpOf(played.score), best.uci[0] === lan);
   if (best.uci[0] === lan) return q;
+  // Still mating: never an error, at most slower (material on the way doesn't matter).
+  const bm = best.score.mate, pm = played.score.mate;
+  if (bm !== undefined && bm > 0 && pm !== undefined && pm > 0) return pm <= bm ? 'excellent' : pm - bm <= 2 ? 'good' : 'inaccuracy';
   const side = fen.split(' ')[1] as Color;
   const drop = materialSwing(fen, replay(fen, best.uci.slice(0, 8)), 4, side) - materialSwing(fen, replay(fen, played.uci.slice(0, 8)), 4, side);
   if (drop >= 5 && q !== 'blunder') return 'blunder';
@@ -108,6 +111,8 @@ export function explainRefutation(fenAfter: string, pv: string[], you: Color): s
   const reply = moves[0];
   if (!reply) return 'No he trobat cap resposta concreta del rival.';
   const mateAt = moves.findIndex((m) => m.san.endsWith('#'));
+  // The line ends in YOUR mate: the move was only slower, the rival can't mate.
+  if (mateAt >= 0 && moves[mateAt]!.color === you) return `Encara tens mat, però més lent: ${lineSan(moves.slice(0, mateAt + 1))}.`;
   if (mateAt >= 0 && mateAt <= 6) {
     const line = moves.slice(0, mateAt + 1);
     return line.length === 1
@@ -147,7 +152,7 @@ export function explainBest(fen: string, pv: string[], you: Color, refutation?: 
     if (!again) parts.push(`Així evites ${sanCa(refutation.san)}.`);
     else if (refutation.mate && !again.san.endsWith('#')) parts.push(`Així ${sanCa(refutation.san)} ja no és mat.`);
   }
-  const mateAt = moves.findIndex((m) => m.san.endsWith('#'));
+  const mateAt = moves.findIndex((m) => m.san.endsWith('#') && m.color === you);
   if (mateAt >= 0 && mateAt <= 6) parts.push(`Porta a mat: ${lineSan(moves.slice(0, mateAt + 1))}.`);
   else {
     const gain = materialSwing(fen, moves, 4, you);
@@ -399,7 +404,7 @@ export function explainDanger(nullFen: string, pv: string[], you: Color): { text
   const t = all[0];
   if (!t || t.color === you) return null;
   const rival = t.color;
-  const mateAt = all.findIndex((m) => m.san.endsWith('#'));
+  const mateAt = all.findIndex((m) => m.san.endsWith('#') && m.color === rival);
   if (mateAt >= 0 && mateAt <= 4) {
     const line = all.slice(0, mateAt + 1);
     return {

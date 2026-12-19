@@ -111,3 +111,20 @@ describe('«No entenc el perill»', () => {
     expect(d.text.at(-1)).toContain('posa una peça al mig');
   });
 });
+
+describe('mat del costat bo', () => {
+  // Dama i rei contra rei i tres peons: només les blanques poden fer mat.
+  const fen = '7k/ppp5/6K1/8/8/8/8/3Q4 w - - 0 1';
+  it('un mat més lent no és un error', () => {
+    const best = { score: { mate: 1 }, uci: ['d1d8'] };
+    const played = { score: { mate: 2 }, uci: ['d1d7', 'a7a6', 'd7h7'] };
+    expect(judgeMove(fen, best, played, 'd1d7')).toBe('good');
+    expect(judgeMove(fen, best, { score: { mate: 6 }, uci: ['d1d2'] }, 'd1d2')).toBe('inaccuracy');
+  });
+  it('si la línia acaba amb el teu mat, no diu que el rival fa mat', () => {
+    const after = new Chess(fen); after.move('Qd7');
+    const text = explainRefutation(after.fen(), ['a7a6', 'd7h7'], 'w');
+    expect(text).not.toMatch(/rival pot fer mat|rival fa mat/);
+    expect(text).toContain('Encara tens mat');
+  });
+});
