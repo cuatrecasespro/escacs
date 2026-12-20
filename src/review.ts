@@ -257,7 +257,7 @@ function comment(i: number) {
     else if (q === 'good') text.push('Correcta.');
     else if (q && isSlip(q) && best) {
       if (after?.uci.length) text.push(explainRefutation(d.fens[i + 1]!, after.uci, d.you));
-      text.push(`Millor era ${explainBest(d.fens[i]!, best.uci, d.you, refutationOf(d.fens[i + 1]!, after?.uci))}`);
+      text.push(`Millor era ${explainBest(d.fens[i]!, best.uci, d.you, refutationOf(d.fens[i + 1]!, after?.uci), { line: [m.lan] })}`);
       const b = best.uci[0]!;
       shapes.push(arrow(b.slice(0, 2), b.slice(2, 4), 'green'));
     }
@@ -350,7 +350,7 @@ function ask(i: number) {
     const b = best.uci[0]!;
     draw([arrow(b.slice(0, 2), b.slice(2, 4), 'green')]);
     say({
-      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci)), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'question', tag: 'Resposta',
+      title: 'La millor jugada', text: [explainBest(fen, best.uci, d.you, refutationOf(d.fens[i + 1]!, d.lines[i + 1]?.uci), { line: [m.lan] }), `A la partida vas jugar ${sanCa(m.san)}.`], tone: 'question', tag: 'Resposta',
       actions: [{ label: 'Mostra què vaig jugar ▶', run: () => goTo(i + 1), kind: 'primary', id: 'next' }],
     });
   }

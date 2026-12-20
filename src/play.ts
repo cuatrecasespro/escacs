@@ -468,7 +468,7 @@ async function userMove(move: Move) {
       title: 'Jugable, però hi havia una cosa millor', badge, tone: 'warn', status: 'Pregunta',
       text: why ? `${sanCa(move.san)}: ${lower(why)}` : undefined,
       options: [
-        { label: 'Ensenya-me-la', run: () => lesson(move, before, best!, explainBest(before, best!.uci, you, refutationOf(game.fen(), played!.uci.slice(1))), 'warn') },
+        { label: 'Ensenya-me-la', run: () => lesson(move, before, best!, explainBest(before, best!.uci, you, refutationOf(game.fen(), played!.uci.slice(1)), { line: played!, best: best! }), 'warn') },
         { label: 'Segueix', run: () => void rivalMove() },
       ],
     });
@@ -537,7 +537,7 @@ function pause(move: Move, before: string, best: Line, played: Line, q: Quality)
       ]),
     });
   };
-  const showBest = () => lesson(move, before, best, explainBest(before, best.uci, you, refutationOf(after, refutation)), slipTone(q));
+  const showBest = () => lesson(move, before, best, explainBest(before, best.uci, you, refutationOf(after, refutation), { line: played, best }), slipTone(q));
   phase = 'question';
   board.show({
     fen: after, lastMove: move,

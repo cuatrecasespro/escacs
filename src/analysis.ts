@@ -139,7 +139,77 @@ export function refutationOf(fenAfter: string, pv: string[] | undefined): Refuta
 }
 
 /** A suggestion and its concrete point. */
-export function explainBest(fen: string, pv: string[], you: Color, refutation?: Refutation): string {
+/** A piece the moved piece pins: the enemy piece in its line, with the king, queen or rook behind. */
+function pinOf(m: Move): { piece: PieceSymbol; sq: Square; behind: PieceSymbol } | null {
+  if (!['b', 'r', 'q'].includes(m.piece)) return null;
+  const b = new Chess(m.after);
+  const dirs = [...(m.piece !== 'r' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : []), ...(m.piece !== 'b' ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [])];
+  for (const [dx, dy] of dirs) {
+    let f = m.to.charCodeAt(0) - 97, r = Number(m.to[1]) - 1;
+    let first: { piece: PieceSymbol; sq: Square } | null = null;
+    for (;;) {
+      f += dx!; r += dy!;
+      if (f < 0 || f > 7 || r < 0 || r > 7) break;
+      const sq = `${String.fromCharCode(97 + f)}${r + 1}` as Square;
+      const p = b.get(sq);
+      if (!p) continue;
+      if (p.color === m.color) break;
+      if (!first) { if (p.type === 'k') break; first = { piece: p.type, sq }; continue; }
+      if (VALUE[p.type] > VALUE[first.piece] || p.type === 'k') return { ...first, behind: p.type };
+      break;
+    }
+  }
+  return null;
+}
+
+/**
+ * Why the better move beats the one played, side by side: what both do, what only
+ * the better one adds (reasons, a pin, a busier piece, material) and how big the gap is.
+ */
+export function compareMoves(fen: string, bestPv: string[], played: Line | string[], you: Color, best?: Line): string[] {
+  const playedPv = Array.isArray(played) ? played : played.uci;
+  const [bm] = replay(fen, bestPv.slice(0, 1));
+  const pLine = replay(fen, playedPv.slice(0, 8));
+  const pm = pLine[0];
+  if (!bm || !pm || bm.san === pm.san) return [];
+  const them: Color = you === 'w' ? 'b' : 'w';
+  const B = sanCa(bm.san), P = sanCa(pm.san);
+  const rb = reasons(bm, { you, next: nextOwn(replay(fen, bestPv.slice(0, 3))) }).filter((r) => r.kind !== 'weak');
+  const rp = reasons(pm, { you, next: nextOwn(pLine.slice(0, 3)) }).filter((r) => r.kind !== 'weak');
+  const out: string[] = [];
+  const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+  // What they share.
+  const shared = rb.find((r) => rp.some((q) => q.kind === r.kind));
+  if (shared && bm.piece === pm.piece) out.push(`Com ${P}, ${B} ${lower(shared.text).replace(/\.$/, '')}.`);
+  // What only the better one adds.
+  const extra: string[] = [];
+  const pin = pinOf(bm);
+  if (pin && !pinOf(pm)) {
+    const behind = pin.behind === 'k' ? 'el rei' : PIECE[pin.behind][0];
+    extra.push(`clava ${ref(pin.piece, pin.sq, them, you)} contra ${behind}`);
+  }
+  for (const r of rb) if (!rp.some((q) => q.kind === r.kind) && extra.length < 2 && r.kind !== 'develop') extra.push(lower(r.text).replace(/\.$/, ''));
+  if (extra.length) out.push(`${shared && bm.piece === pm.piece ? 'Però a més' : `Però ${B}, a més,`} ${list(extra)}${pin && extra[0]!.startsWith('clava') ? (pin.behind === 'k' ? ': aquesta peça ja no es pot moure' : ': si es mou, el rival perd la peça del darrere') : ''}.`);
+  if (bm.piece === pm.piece && bm.piece !== 'p' && bm.piece !== 'k') {
+    const cb = controls(new Chess(bm.after), bm.to as Square).length, cp = controls(new Chess(pm.after), pm.to as Square).length;
+    if (cb >= cp + 2) out.push(`A ${bm.to} ${PIECE[bm.piece][0]} controla ${cb} caselles; a ${pm.to}, només ${cp}.`);
+  }
+  else if (!shared) out.push(`${B}: ${lower(reasonText(rb, 1) || describe(bm))}`.replace(/([^.])$/, '$1.'));
+  // Material along the two lines.
+  if (bestPv.length > 1 && playedPv.length > 1) {
+    const gap = materialSwing(fen, replay(fen, bestPv.slice(0, 8)), 4, you) - materialSwing(fen, pLine, 4, you);
+    if (gap >= 2) out.push(`Amb ${B} acabes amb més material que amb ${P}.`);
+  }
+  // How big the difference is.
+  if (best && !Array.isArray(played)) {
+    const loss = winPercent(cpOf(best.score)) - winPercent(cpOf(played.score));
+    if (loss < 5) out.push(`La diferència és petita: ${P} també és jugable, però ${B} aprofita més la posició.`);
+    else if (loss < 12) out.push(`La diferència ja es nota: amb ${B} tens més opcions de prendre la iniciativa.`);
+  }
+  return out;
+}
+
+export function explainBest(fen: string, pv: string[], you: Color, refutation?: Refutation, played?: { line: Line | string[]; best?: Line }): string {
   const moves = replay(fen, pv.slice(0, 8));
   const best = moves[0];
   if (!best) return '';
@@ -158,6 +228,11 @@ export function explainBest(fen: string, pv: string[], you: Color, refutation?: 
     const gain = materialSwing(fen, moves, 4, you);
     if (gain >= 2) parts.push(`Guanya material: ${lineSan(moves.slice(0, 4))}.`);
     else if (moves.length > 1) parts.push(`Una continuació possible: ${lineSan(moves.slice(0, PLIES))}.`);
+  }
+  // Side by side with what was played: why this one is better.
+  if (played) {
+    const cmp = compareMoves(fen, pv, played.line, you, played.best);
+    if (cmp.length) return [...cmp, parts.slice(1).join(' ')].filter(Boolean).join(' ');
   }
   return parts.join(' ');
 }

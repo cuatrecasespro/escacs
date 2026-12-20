@@ -137,3 +137,16 @@ describe('jugada tranquil·la: diu per què és bona', () => {
     expect(text).not.toContain('no fa malbé res');
   });
 });
+
+describe('jugada millor: la compara amb la que has fet', () => {
+  it('Ab5 en lloc d’Ae2: les dues treuen l’alfil, però Ab5 clava el cavall', () => {
+    const fen = '3rkb1r/ppp2ppp/2n1b3/4n3/4N3/6B1/PPP2PPP/RN2KB1R w KQk - 0 1';
+    const text = explainBest(fen, ['f1b5', 'e6d7', 'b1c3', 'a7a6'], 'w', undefined, {
+      line: { multipv: 1, depth: 10, score: { cp: 10 }, uci: ['f1e2', 'f8b4', 'c2c3'] },
+      best: { multipv: 1, depth: 10, score: { cp: 60 }, uci: ['f1b5'] },
+    });
+    expect(text).toContain('Com Ae2, Ab5 treu l’alfil al joc.');
+    expect(text).toContain('Però a més clava el cavall de c6 del rival contra el rei');
+    expect(text).toContain('Ae2 també és jugable');
+  });
+});
