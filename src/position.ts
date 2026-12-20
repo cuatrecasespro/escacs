@@ -193,16 +193,92 @@ const kingRef = (c: Color, you?: Color) => (you ? (c === you ? 'El teu rei' : 'E
 
 /* ------------------------------------------------------- what a move does */
 
-export type ReasonKind = 'castle' | 'capture' | 'attack' | 'escape' | 'defend' | 'prepare' | 'outpost' | 'file' | 'seventh'
+export type ReasonKind = 'tactic' | 'castle' | 'capture' | 'attack' | 'escape' | 'defend' | 'prepare' | 'outpost' | 'file' | 'seventh'
   | 'passed' | 'develop' | 'centre' | 'line' | 'king' | 'check' | 'weak';
 export interface Reason { kind: ReasonKind; text: string; squares: Square[]; weight: number }
 
 const WEIGHT: Record<ReasonKind, number> = {
+  tactic: 14,
   castle: 9, capture: 9, attack: 8, escape: 8, defend: 7, prepare: 7, outpost: 6, seventh: 6, file: 5,
   passed: 6, develop: 5, centre: 4, line: 3, king: 4, check: 2, weak: 1,
 };
 
 const lineReach = (b: Chess, s: Square) => controls(b, s).length;
+
+/** The first two pieces along a ray from `from`. */
+function ray(b: Chess, from: Square, dx: number, dy: number): Piece[] {
+  const out: Piece[] = [];
+  let x = fileOf(from) + dx, y = rankOf(from) + dy;
+  while (onBoard(x, y) && out.length < 2) {
+    const p = b.get(at(x, y));
+    if (p) out.push({ ...p, square: at(x, y) });
+    x += dx; y += dy;
+  }
+  return out;
+}
+
+const listCa = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} i ${xs.at(-1)}`);
+
+/**
+ * Tactical patterns a move creates, by name: double attack (fork), pin,
+ * skewer / x-ray, discovered attack and double check. Strongest first.
+ */
+export function tactics(move: Move, you?: Color): Reason[] {
+  const before = new Chess(move.before), after = new Chess(move.after);
+  const c = move.color, them = other(c);
+  const out: Reason[] = [];
+  const add = (text: string, squares: Square[], bonus: number) => out.push({ kind: 'tactic', text, squares, weight: WEIGHT.tactic + bonus });
+  const name = (p: Piece) => ref(p.type, p.square, p.color, you);
+  const defended = (b: Chess, sq: Square, col: Color) => b.attackers(sq, col).length > 0;
+  const mover = VALUE[move.piece];
+  const to = move.to as Square;
+  const king = pieces(after, them, 'k')[0];
+  const check = after.inCheck();
+  // Worth attacking: the king, a piece worth more than the attacker, or one with no defence.
+  const target = (p: Piece) => p.type === 'k' || (p.type !== 'p' && (VALUE[p.type] > mover || !defended(after, p.square, them)));
+  const hits = (sq: Square) => pieces(after, them).filter((p) => after.attackers(p.square, c).includes(sq) && target(p));
+  const subject = PIECE[move.piece][0];
+
+  // Discovered attack / double check: another piece of ours now hits something through the square left.
+  const disc = pieces(after, c).filter((p) => p.square !== to && ['b', 'r', 'q'].includes(p.type)).flatMap((s) =>
+    pieces(after, them).filter((p) => after.attackers(p.square, c).includes(s.square) && !before.attackers(p.square, c).includes(s.square) && (p.type === 'k' || VALUE[p.type] >= 3 || !defended(after, p.square, them)))
+      .map((p) => ({ by: s, p })));
+  const direct = hits(to);
+  const checkers = king ? after.attackers(king.square, c) : [];
+  if (check && checkers.length >= 2) add(`Escac doble: ${subject} i ${PIECE[after.get(checkers.find((s) => s !== to) ?? to)!.type][0]} fan escac alhora. L’únic recurs és moure el rei.`, [...checkers], 3);
+  else if (disc[0]) {
+    const d = disc[0];
+    add(`Atac a la descoberta: en moure ${subject}, ${PIECE[d.by.type][0]} ${fromSq(d.by.square)} queda lliure i ${d.p.type === 'k' ? 'fa escac' : `ataca ${name(d.p)}`}.${direct.length ? ` I ${subject} ataca ${listCa(direct.map(name))}: dues amenaces alhora.` : ''}`, [d.p.square, ...direct.map((p) => p.square)], 2);
+  }
+
+  // Fork: one piece, two or more targets.
+  if (direct.length >= 2) {
+    const k = direct.find((p) => p.type === 'k');
+    const rest = direct.filter((p) => p.type !== 'k').sort((a, b) => VALUE[b.type] - VALUE[a.type]);
+    const what = k ? `fa escac i alhora ataca ${listCa(rest.map(name))}` : `ataca alhora ${listCa(rest.map(name))}`;
+    const why = 'Un atac doble és perillós perquè només es pot moure una peça per jugada.';
+    add(`Atac doble: ${subject} ${what}. ${why}`, direct.map((p) => p.square), 2);
+  }
+
+  // Pin and skewer / x-ray along the moved piece's lines.
+  if (['b', 'r', 'q'].includes(move.piece)) {
+    for (const [dx, dy] of DIRS[move.piece]!) {
+      const [first, second] = ray(after, to, dx, dy);
+      if (!first || !second || first.color !== them || second.color !== them) continue;
+      const big = (p: Piece) => (p.type === 'k' ? 100 : VALUE[p.type]);
+      if (big(second) > big(first) && first.type !== 'k' && (second.type === 'k' || VALUE[second.type] >= 5)) {
+        const absolute = second.type === 'k';
+        add(`Clavada: ${subject} clava ${name(first)} contra ${second.type === 'k' ? 'el rei' : PIECE[second.type][0]}. ${absolute ? 'Aquesta peça no es pot moure.' : `Si es mou, cau ${PIECE[second.type][0]}.`}`, [first.square, second.square], 1);
+        break;
+      }
+      if (big(first) > big(second) && (first.type === 'k' || VALUE[first.type] >= 5) && second.type !== 'p' && (big(first) > mover || first.type === 'k')) {
+        add(`Raig X (enfilada): ${subject} ataca ${name(first)} i, darrere, ${name(second)}. Quan ${first.type === 'k' ? 'el rei' : PIECE[first.type][0]} s’aparti, cau ${PIECE[second.type][0]}.`, [first.square, second.square], 1);
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => b.weight - a.weight);
+}
 
 /**
  * Why a move matters, from the rules: what it develops, attacks, defends,
@@ -220,9 +296,13 @@ export function reasons(move: Move, opts: { you?: Color; next?: Move | null } = 
   const home = HOME[c][move.from];
   if (home && home === move.piece) add('develop', `Treu ${PIECE[move.piece][0]} al joc.`, [move.to as Square]);
 
+  // Named tactical patterns first; their single attacks aren't repeated below.
+  const tac = tactics(move, you);
+  out.push(...tac.slice(0, 1));
+  const covered = new Set(tac.slice(0, 1).flatMap((t) => t.squares));
   // New attacks on enemy pieces.
   for (const p of pieces(after, them)) {
-    if (p.type === 'k') continue;
+    if (p.type === 'k' || covered.has(p.square)) continue;
     const now = after.attackers(p.square, c).length, was = before.attackers(p.square, c).length;
     if (now <= was) continue;
     const defended = after.attackers(p.square, them).length > 0;

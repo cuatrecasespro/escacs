@@ -2,7 +2,7 @@
 // concrete engine line replayed with chess.js; nothing is invented.
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { PIECE, VALUE, describe, fromSq, lineSan, material, replay, sanCa } from './chessca';
-import { controls, goalOf, reasonText, reasons, ref, structure, undeveloped, type Reason } from './position';
+import { controls, goalOf, reasonText, reasons, ref, structure, tactics, undeveloped, type Reason } from './position';
 
 export interface Score { cp?: number; mate?: number }
 export interface Line { multipv: number; depth: number; score: Score; uci: string[] }
@@ -188,7 +188,7 @@ export function compareMoves(fen: string, bestPv: string[], played: Line | strin
     const behind = pin.behind === 'k' ? 'el rei' : PIECE[pin.behind][0];
     extra.push(`clava ${ref(pin.piece, pin.sq, them, you)} contra ${behind}`);
   }
-  for (const r of rb) if (!rp.some((q) => q.kind === r.kind) && extra.length < 2 && r.kind !== 'develop') extra.push(lower(r.text).replace(/\.$/, ''));
+  for (const r of rb) if (!rp.some((q) => q.kind === r.kind) && extra.length < 2 && r.kind !== 'develop' && !(pin && r.kind === 'tactic' && r.text.startsWith('Clavada'))) extra.push(lower(r.text).replace(/\.$/, ''));
   if (extra.length) out.push(`${shared && bm.piece === pm.piece ? 'Però a més' : `Però ${B}, a més,`} ${list(extra)}${pin && extra[0]!.startsWith('clava') ? (pin.behind === 'k' ? ': aquesta peça ja no es pot moure' : ': si es mou, el rival perd la peça del darrere') : ''}.`);
   if (bm.piece === pm.piece && bm.piece !== 'p' && bm.piece !== 'k') {
     const cb = controls(new Chess(bm.after), bm.to as Square).length, cp = controls(new Chess(pm.after), pm.to as Square).length;
@@ -254,7 +254,7 @@ export function explainThreat(nullFen: string, pv: string[], you?: Color): Threa
   const gain = -materialSwing(nullFen, moves, 3, t.color === 'w' ? 'b' : 'w');
   if (mates === 0) return { move: t, kind: 'mate', text: `${who} mat amb ${sanCa(t.san)}. ${describe(t)}`.replace('jugar mat', 'fer mat') };
   if (mates > 0 && mates <= 4) return { move: t, kind: 'mate', text: `${who === 'El rival amenaça' ? 'El rival amenaça un atac de mat' : 'Tu podries començar un atac de mat'} que comença amb ${sanCa(t.san)}.` };
-  if (bigCapture || gain >= 2) return { move: t, kind: 'capture', text: `${who} ${sanCa(t.san)}. ${describe(t)}` };
+  if (bigCapture || gain >= 2) return { move: t, kind: 'capture', text: `${who} ${sanCa(t.san)}. ${tactics(t, you)[0]?.text ?? describe(t)}` };
   return null;
 }
 
