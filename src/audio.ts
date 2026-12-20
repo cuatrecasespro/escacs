@@ -9,8 +9,8 @@ const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alf
 /** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
 // TRIAL 0.25.0: capital letters, so the voice says the letter's name by itself.
 // (Before: spelled names a/bé/cé/dé/E/efa/gé/hac with forced commas; see 0.24.3.)
-// «C» alone was read «sa» («sacinc»): spelled «Sé».
-const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'Sé', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
+// «C» alone was read «sa» («sacinc»); «Sé» too («ça»). Lower-case «sé» is a real word (I know): read /se/.
+const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'sé', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
 const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
 const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
