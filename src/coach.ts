@@ -64,3 +64,22 @@ export function trimText(text: string | string[], style: CoachStyle): string | s
   if (!Array.isArray(text)) return text;
   return text.slice(0, style.paragraphs);
 }
+
+/**
+ * Advice already given in this game is not repeated. The first line (what this move does) always
+ * stays; in the rest, every sentence already said (same words, other squares or counts) is dropped.
+ */
+export function freshLines(lines: string[], told: Set<string>): string[] {
+  const key = (t: string) => t.toLowerCase()
+    .replace(/\b(?:[rdtac]?[a-h]?[1-8]?x?[a-h][1-8][+#]?|o-o(?:-o)?)\b/g, '#')
+    .replace(/\b(?:\d+|una?|dues|dos|tres|quatre|cinc|sis|set|vuit|cap)\b/g, '#')
+    .replace(/[^\p{L}#]+/gu, ' ').trim();
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    const sentences = line.match(/[^.!?]+[.!?]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [line];
+    const keep = i === 0 ? sentences : sentences.filter((x) => !told.has(key(x)));
+    for (const x of sentences) told.add(key(x));
+    if (keep.length) out.push(keep.join(' '));
+  });
+  return out;
+}

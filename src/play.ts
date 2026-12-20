@@ -13,7 +13,7 @@ import { newId, saveGame } from './library';
 import { findPlan, planText } from './plans';
 import { reasonText, reasons } from './position';
 import { stop as stopVoice } from './audio';
-import { coachFor, trimText } from './coach';
+import { coachFor, freshLines, trimText } from './coach';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
   CORRECT, RETRY, arrow, board, button, clearChat, hurryRival, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
@@ -50,6 +50,8 @@ let token = 0;
 let current: Promise<SearchResult> | null = null; // the coach's analysis of the position you face
 let hint = 0;
 let busy = false; // a coach request (plan, hint) is running
+/** Advice already given in this game (see `freshLines`): reset with every new game. */
+let told = new Set<string>();
 let asked = 0; // rival moves since the last «què busca el rival?» question
 let lastDangerPly = -9;
 let lastReview: { fen: string; best: Line; q: Quality } | null = null;
@@ -122,6 +124,7 @@ export function startGame(s: Settings, fen?: string) {
   asked = 0;
   lastDangerPly = -9;
   askedAbout = new Set();
+  told = new Set();
   lastEndgame = null;
   board.orientation = you;
   clearChat();
@@ -489,7 +492,7 @@ async function userMove(move: Move) {
     // Why this move and not another one of the same piece: the worst alternative the engine finds.
     const alt = stopped ? {} : await worseAlternative(before, move, played);
     if (t !== token) return;
-    say({ title: praise[q], text: trimText(explainGood(before, played.uci, you, stopped, alt), style()), badge, tone: 'good' });
+    say({ title: praise[q], text: trimText(freshLines(explainGood(before, played.uci, you, stopped, alt), told), style()), badge, tone: 'good' });
   }
   await rivalMove();
 }
