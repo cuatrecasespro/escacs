@@ -251,6 +251,38 @@ export function tactics(move: Move, you?: Color): Reason[] {
     add(`Atac a la descoberta: en moure ${subject}, ${PIECE[d.by.type][0]} ${fromSq(d.by.square)} queda lliure i ${d.p.type === 'k' ? 'fa escac' : `ataca ${name(d.p)}`}.${direct.length ? ` I ${subject} ataca ${listCa(direct.map(name))}: dues amenaces alhora.` : ''}`, [d.p.square, ...direct.map((p) => p.square)], 2);
   }
 
+  // Trapped piece: attacked, not safely defended, and every square it can go to loses it too.
+  const cheapestOn = (b: Chess, sq: Square, col: Color) => Math.min(...b.attackers(sq, col).map((s) => VALUE[b.get(s)!.type]));
+  const lostOn = (b: Chess, sq: Square, value: number, col: Color) =>
+    b.attackers(sq, other(col)).length > 0 && (!b.attackers(sq, col).length || cheapestOn(b, sq, other(col)) < value);
+  for (const p of pieces(after, them)) {
+    if (check || p.type === 'k' || p.type === 'p' || VALUE[p.type] < 3 || after.turn() !== them) continue;
+    if (!lostOn(after, p.square, VALUE[p.type], them) || lostOn(before, p.square, VALUE[p.type], them) && before.attackers(p.square, c).length === after.attackers(p.square, c).length) continue;
+    const escapes = after.moves({ square: p.square, verbose: true });
+    const safe = escapes.some((e) => {
+      if (e.captured && VALUE[e.captured] >= VALUE[p.type]) return true;
+      const b = new Chess(e.after);
+      return !lostOn(b, e.to as Square, VALUE[p.type], them);
+    });
+    if (!safe) { add(`Peça atrapada: ${name(p)} està atacat${p.type === 'q' || p.type === 'r' ? 'da' : ''} i no té cap casella segura on anar.`, [p.square], 1.5); break; }
+  }
+
+  // Overload: one defender is the only guard of two attacked pieces; it can't do both jobs.
+  const overloaded = (b: Chess) => {
+    for (const d of pieces(b, them)) {
+      if (d.type === 'k') continue;
+      const jobs = pieces(b, them).filter((t) => t.square !== d.square && t.type !== 'k' && VALUE[t.type] >= 3
+        && b.attackers(t.square, c).length > 0 && b.attackers(t.square, them).length === 1 && b.attackers(t.square, them)[0] === d.square);
+      if (jobs.length >= 2) return { d, jobs };
+    }
+    return null;
+  };
+  const ov = overloaded(after);
+  const ovBefore = overloaded(before);
+  if (ov && !(ovBefore && ovBefore.d.square === ov.d.square)) {
+    add(`Sobrecàrrega: ${name(ov.d)} és l’única defensa de ${listCa(ov.jobs.slice(0, 2).map(name))}. No pot fer les dues feines alhora.`, [ov.d.square, ...ov.jobs.map((j) => j.square)], 1);
+  }
+
   // Fork: one piece, two or more targets.
   if (direct.length >= 2) {
     const k = direct.find((p) => p.type === 'k');

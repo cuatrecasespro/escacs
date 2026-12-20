@@ -106,6 +106,37 @@ export function nextOwn(moves: Move[]): Move | null {
 let PLIES = 4;
 export const setLinePlies = (n: number) => { PLIES = n; };
 
+/**
+ * Tactics that need the line to be seen: deflection (a capture or check drags a defender
+ * away, then what it guarded falls) and decoy (a sacrifice lures a piece onto a square
+ * where it is then hit). Only when the line really gains material or mates.
+ */
+export function lineTactic(fen: string, moves: Move[], you: Color): string | null {
+  const [m1, r1, m2] = moves;
+  if (!m1 || !r1 || !m2) return null;
+  const side = m1.color, foe: Color = side === 'w' ? 'b' : 'w';
+  const pays = moves.slice(0, 7).some((m) => m.san.endsWith('#') && m.color === side) || (material(moves.slice(0, 7).at(-1)!.after) - material(fen)) * (side === 'w' ? 1 : -1) >= 2;
+  if (!pays) return null;
+  const piece = (t: PieceSymbol, sq: string) => ref(t, sq, foe, you);
+  // Decoy: m1 is a sacrifice, r1 takes it, m2 hits the piece that took.
+  const sacrifice = VALUE[m1.piece] > (m1.captured ? VALUE[m1.captured] : 0);
+  if (sacrifice && r1.to === m1.to && r1.captured) {
+    const hit = new Chess(m2.after).attackers(r1.to as Square, side).includes(m2.to as Square);
+    if (hit) {
+      const name = tactics(m2, you)[0]?.text.split(':')[0]?.toLowerCase();
+      return `Atracció: ${sanCa(m1.san)} és un esquer. Obliga ${piece(r1.piece, r1.from)} a anar a ${r1.to}, i llavors ${sanCa(m2.san)} ${r1.piece === 'k' ? 'hi fa escac' : 'l’ataca'}${name ? ` (${name})` : ''}.`;
+    }
+  }
+  // Deflection: m1 (capture or check) makes the defender move away; m2 takes what it guarded.
+  if ((m1.captured || /[+#]$/.test(m1.san)) && m2.captured && r1.from !== m2.to) {
+    const guarded = new Chess(m1.after).attackers(m2.to as Square, foe).includes(r1.from as Square);
+    const stillGuards = new Chess(r1.after).attackers(m2.to as Square, foe).length > 0;
+    if (guarded && !stillGuards)
+      return `Desviació: ${sanCa(m1.san)} obliga ${piece(r1.piece, r1.from)} a sortir de ${r1.from}, i ja no defensa ${piece(m2.captured, m2.to)}. Llavors ${sanCa(m2.san)} el guanya.`;
+  }
+  return null;
+}
+
 export function explainRefutation(fenAfter: string, pv: string[], you: Color): string {
   const moves = replay(fenAfter, pv.slice(0, 8));
   const reply = moves[0];
@@ -121,7 +152,8 @@ export function explainRefutation(fenAfter: string, pv: string[], you: Color): s
   }
   const lost = -materialSwing(fenAfter, moves, 4, you);
   const why = reasonText(reasons(reply, { you, next: nextOwn(moves) }), 1);
-  const lead = `El rival respon ${sanCa(reply.san)}. ${why || describe(reply)}`;
+  const trick = lineTactic(fenAfter, moves, you);
+  const lead = `El rival respon ${sanCa(reply.san)}. ${why || describe(reply)}${trick ? ` ${trick}` : ''}`;
   if (lost >= 2) {
     const caught = moves.slice(0, 4).filter((m) => m.color !== you && m.captured).map((m) => PIECE[m.captured!][1]);
     const what = caught.length ? ` (${[...new Set(caught)].join(', ')})` : '';
@@ -215,6 +247,8 @@ export function explainBest(fen: string, pv: string[], you: Color, refutation?: 
   if (!best) return '';
   const why = reasonText(reasons(best, { you, next: nextOwn(moves) }), 2);
   const parts = [`${sanCa(best.san)}: ${why ? why.charAt(0).toLowerCase() + why.slice(1) : describe(best)}`];
+  const trick = lineTactic(fen, moves, you);
+  if (trick) parts.push(trick);
   if (refutation) {
     const board = new Chess(best.after);
     let again: Move | null = null;
