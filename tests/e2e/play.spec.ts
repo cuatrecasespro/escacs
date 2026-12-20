@@ -266,7 +266,7 @@ test('mode fosc: es tria al menú i es recorda', async ({ page }) => {
 
 test('nivell Club: en lloc de «hi ha res en perill?», demana trobar la jugada que guanya', async ({ page }) => {
   await page.goto(fenUrl('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'));
-  await expect(title(page)).toHaveText('Hi ha una jugada que guanya la partida. Quina és?', { timeout: 25_000 });
+  await expect(title(page)).toHaveText('Pots fer escac i mat ara mateix. Amb quina jugada?', { timeout: 25_000 });
   const opts = page.locator('#coach-options .chip');
   expect(await opts.count()).toBe(4); // 3 jugades + «No ho sé»
   await page.getByRole('button', { name: /^Dxf7 / }).click();

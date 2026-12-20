@@ -137,10 +137,14 @@ export function findMoveQuiz(fen: string, best: Candidate, others: Candidate[], 
     .sort((a, b) => Number(!!b.move.captured || b.move.san.includes('+')) - Number(!!a.move.captured || a.move.san.includes('+')) || b.win - a.win)
     .slice(0, n);
   if (decoys.length < n) return null;
-  const mate = best.move.san.endsWith('#') || /mat/.test(gainText);
+  const mateNow = best.move.san.endsWith('#');
+  const mate = mateNow || /mat/.test(gainText);
+  // Say plainly what's there (mate now, a mating attack, material), not «wins the game».
   const prompt = level >= 2
     ? 'Aquí tens una jugada molt forta. La veus?'
-    : mate ? 'Hi ha una jugada que guanya la partida. Quina és?' : 'Hi ha una jugada que guanya material. Quina és?';
+    : mateNow ? 'Pots fer escac i mat ara mateix. Amb quina jugada?'
+      : mate ? 'Tens un atac que acaba en mat. Amb quina jugada comença?'
+        : 'Pots guanyar material. Amb quina jugada?';
   return {
     prompt,
     options: shuffle([{ label: moveLabel(best.move), correct: true }, ...decoys.map((c) => ({ label: moveLabel(c.move), correct: false }))], rnd),
