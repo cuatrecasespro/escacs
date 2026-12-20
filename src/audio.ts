@@ -65,6 +65,10 @@ let finish: (() => void) | undefined;
 
 /** The browser accepted text but didn't start talking (iPad before a tap, for example). */
 let blocked = false;
+/** The voice has talked at least once: the browser has let it. */
+let unlocked = false;
+/** The message dropped because the voice was still locked: read on the next tap. */
+let missed: string | undefined;
 
 /** Still reading (or about to): the rival waits for the voice to finish. */
 export const speaking = () => pending > 0;
@@ -122,7 +126,7 @@ async function play(text: string, token: number): Promise<string | void> {
     const error = await playOne(p.text, token);
     if (error) return error;
     // The voice didn't start: drop this message and the queued ones, so the game never waits for silence.
-    if (blocked) { request++; return; }
+    if (blocked) { missed = text; request++; return; }
     if (token !== request) return;
     await new Promise((r) => setTimeout(r, p.pause));
   }
@@ -146,7 +150,7 @@ function playOne(text: string, token: number): Promise<string | void> {
       // If it doesn't even start within 1.5 s, it won't: give up on this one right away.
       let started = false;
       const startGuard = setTimeout(() => { if (!started) { blocked = true; end(); } }, 1500);
-      u.onstart = () => { started = true; clearTimeout(startGuard); };
+      u.onstart = () => { started = true; unlocked = true; missed = undefined; clearTimeout(startGuard); };
       u.onend = () => { clearTimeout(startGuard); end(); };
       u.onerror = () => { clearTimeout(startGuard); end(); };
       active = u;
@@ -166,6 +170,7 @@ function playOne(text: string, token: number): Promise<string | void> {
         audio.onended = () => end();
         audio.onerror = () => end();
         await audio.play();
+        unlocked = true;
       } catch {
         end(token === request ? 'No s’ha pogut reproduir la veu catalana.' : undefined);
       }
@@ -173,14 +178,25 @@ function playOne(text: string, token: number): Promise<string | void> {
   });
 }
 
-/** iPad/iPhone only let a page talk after a tap: say nothing on the first one to unlock the voice. */
+/** Inside a tap: a silent word, so iPad/iPhone let the page talk from now on. */
+export function primeVoice() {
+  if (unlocked) return;
+  const system = globalThis.speechSynthesis;
+  if (!system || typeof SpeechSynthesisUtterance === 'undefined') return;
+  const u = new SpeechSynthesisUtterance('.');
+  u.volume = 0;
+  system.speak(u);
+}
+
+/**
+ * iPad/iPhone only let a page talk after a tap. Until the voice has really talked,
+ * every tap wakes it, and a message it couldn't read is read then.
+ */
 export function unlockOnTap() {
   const unlock = () => {
-    const system = globalThis.speechSynthesis;
-    if (!system || typeof SpeechSynthesisUtterance === 'undefined') return;
-    const u = new SpeechSynthesisUtterance(' ');
-    u.volume = 0;
-    system.speak(u);
+    if (unlocked) { document.removeEventListener('pointerdown', unlock, true); return; }
+    primeVoice();
+    if (missed) { const t = missed; missed = undefined; void speak(t); }
   };
-  document.addEventListener('pointerdown', unlock, { once: true, capture: true });
+  document.addEventListener('pointerdown', unlock, true);
 }

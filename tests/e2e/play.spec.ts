@@ -642,3 +642,54 @@ test('«Que mogui ja»: el rival mou sense esperar la pausa de lectura', async (
   await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 8_000 });
   await expect(hurry).toHaveCount(0);
 });
+
+test('nova partida: «Usa també la veu» activa la lectura des de l’inici', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); setTimeout(() => { u.onstart?.(new Event('start') as SpeechSynthesisEvent); u.onend?.(new Event('end') as SpeechSynthesisEvent); }, 0); },
+      cancel: () => {},
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onstart?: (e: Event) => void; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; volume = 1; constructor(t: string) { this.text = t; } } });
+  });
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  await waitYourTurn(page);
+  expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said.length)).toBe(0);
+  await page.locator('#menu-btn').click();
+  await page.locator('#menu [data-go="new"]').click();
+  await page.getByText('Usa també la veu').click();
+  await page.getByRole('button', { name: 'Comença' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' '))).toContain('Comensèm');
+  expect(await page.evaluate(() => localStorage.getItem('escac.voice'))).toBe('1');
+  await page.locator('#menu-btn').click();
+  await expect(page.locator('#auto-voice')).toBeChecked();
+});
+
+test('iPad: si la veu estava bloquejada, el primer toc la desperta i llegeix el missatge que s’havia perdut', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('escac.voice', '1');
+    // Com Safari: la veu no parla fins que s’ha cridat speak() dins d’un toc.
+    const w = window as unknown as { __started: string[] };
+    w.__started = [];
+    let gesture = false, unlocked = false;
+    document.addEventListener('pointerdown', () => { gesture = true; setTimeout(() => { gesture = false; }, 0); }, true);
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: (u: SpeechSynthesisUtterance) => {
+        if (gesture) unlocked = true;
+        if (!unlocked) return;
+        setTimeout(() => { w.__started.push(u.text); u.onstart?.(new Event('start') as SpeechSynthesisEvent); u.onend?.(new Event('end') as SpeechSynthesisEvent); }, 0);
+      },
+      cancel: () => {},
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onstart?: (e: Event) => void; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; volume = 1; constructor(t: string) { this.text = t; } } });
+  });
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  await waitYourTurn(page);
+  await page.waitForTimeout(2000); // la benvinguda no ha sonat: bloquejada
+  expect(await page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toEqual([]);
+  await page.locator('#players, #board').first().click({ position: { x: 5, y: 5 } });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __started: string[] }).__started.join(' '))).toContain('Comensèm');
+});

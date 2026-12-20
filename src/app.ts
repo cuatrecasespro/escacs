@@ -8,7 +8,7 @@ import { LEVELS, currentGame, enterPlay, flipBoard, inProgress, leavePlay, initP
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
 import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
 import { board, initChat, listen, mountBoard, say, userActed, voice } from './ui';
-import { stop as stopVoice, unlockOnTap } from './audio';
+import { primeVoice, stop as stopVoice, unlockOnTap } from './audio';
 
 unlockOnTap();
 
@@ -51,11 +51,17 @@ function openNewGame() {
   (form.elements.namedItem('level') as RadioNodeList).value = String(s.level);
   (form.elements.namedItem('stop') as HTMLInputElement).checked = s.stop;
   (form.elements.namedItem('ask') as HTMLInputElement).checked = s.ask;
+  (form.elements.namedItem('voice') as HTMLInputElement).checked = voice.auto;
   dialog.showModal();
 }
+// «Comença» is a tap: wake the voice right there (iPad/iPhone only let a page talk from a tap).
+dialog.querySelector<HTMLButtonElement>('button[value="ok"]')!.addEventListener('click', () => {
+  if ((dialog.querySelector('form')!.elements.namedItem('voice') as HTMLInputElement).checked) primeVoice();
+});
 dialog.addEventListener('close', () => {
   if (dialog.returnValue !== 'ok') return;
   const form = dialog.querySelector('form')!;
+  setAutoVoice((form.elements.namedItem('voice') as HTMLInputElement).checked);
   const s: Settings = {
     color: (form.elements.namedItem('color') as RadioNodeList).value as Settings['color'],
     level: Number((form.elements.namedItem('level') as RadioNodeList).value),
@@ -214,10 +220,14 @@ darkQuery.addEventListener('change', () => applyTheme(document.documentElement.d
 const auto = $<HTMLInputElement>('auto-voice');
 auto.checked = voice.auto;
 document.body.dataset.voice = voice.auto ? '1' : '0';
+function setAutoVoice(on: boolean) {
+  voice.auto = on;
+  auto.checked = on;
+  document.body.dataset.voice = on ? '1' : '0';
+  localStorage.setItem('escac.voice', on ? '1' : '0');
+}
 auto.addEventListener('change', () => {
-  voice.auto = auto.checked;
-  document.body.dataset.voice = auto.checked ? '1' : '0';
-  localStorage.setItem('escac.voice', auto.checked ? '1' : '0');
+  setAutoVoice(auto.checked);
   if (auto.checked) listen(); else stopVoice();
 });
 
