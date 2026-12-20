@@ -19,6 +19,8 @@ const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FI
 /** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
   return text
+    // A line of moves («Te1+ Rf8 b5 Cb8») gets a mini pause between moves («;», see `pieces`).
+    .replace(new RegExp(`(${SAN})[ ]+(?=(?:${SAN})(?=[\\s.,;:)!?]|$))`, 'g'), '$1; ')
     // «d’e6» ran together into «dè»: say the article in full before a square («de E, sis»).
     .replace(/\b([dD])[’']([a-h][1-8])\b/g, '$1e $2')
     .replace(/\b([lL])[’']([a-h][1-8])\b/g, '$1a $2')
@@ -98,7 +100,7 @@ export function enqueue(text: string): Promise<string | void> {
 }
 
 /** Pauses (ms) after a comma-like stop, a sentence and a paragraph: some voices barely pause on their own. */
-const PAUSE = { breath: 120, comma: 300, move: 450, sentence: 550, paragraph: 800 };
+const PAUSE = { breath: 120, comma: 300, move: 280, sentence: 550, paragraph: 800 };
 
 /** Splits a text into short pieces, each followed by the pause its punctuation asks for. */
 export function pieces(text: string): { text: string; pause: number }[] {
