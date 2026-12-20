@@ -171,7 +171,13 @@ function nothingToScroll() {
  * lasts until the learner has had time to read what came before it. Reaching
  * the line means the text above is read; then it stays `hold` ms more.
  */
-export async function readPause(el: HTMLElement, live: () => boolean, hold = 2500) {
+/** «Que mogui ja»: the learner doesn't want to wait for the reading time or the voice. */
+let hurried = false;
+export function hurryRival() { hurried = true; stopVoice(); }
+
+export async function readPause(el: HTMLElement, live0: () => boolean, hold = 2500) {
+  hurried = false;
+  const live = () => live0() && !hurried;
   const posted = performance.now();
   const reading = hold ? readingMs() : 0;
   const tick = () => new Promise((r) => setTimeout(r, 150));

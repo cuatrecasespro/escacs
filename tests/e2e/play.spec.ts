@@ -628,3 +628,17 @@ test('la veu segueix el xat: si mous mentre llegeix, deixa el missatge vell i ll
   expect(after.length).toBeGreaterThan(0);
   for (const piece of after) expect(intro).not.toContain(piece.replace(/[.,;:!?]$/, ''));
 });
+
+test('«Que mogui ja»: el rival mou sense esperar la pausa de lectura', async ({ page }) => {
+  // Pausa de lectura llarga (20 s): sense el botó, el rival no mouria a temps.
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 20_000));
+  await waitYourTurn(page);
+  await type(page, 'Ab5');
+  const hurry = page.getByRole('button', { name: '⏩ Que mogui ja' });
+  await expect(hurry).toBeVisible({ timeout: 20_000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await hurry.scrollIntoViewIfNeeded();
+  await hurry.click();
+  await expect(page.locator('#moves .mv')).toHaveCount(2, { timeout: 8_000 });
+  await expect(hurry).toHaveCount(0);
+});

@@ -16,7 +16,7 @@ import { stop as stopVoice } from './audio';
 import { coachFor, trimText } from './coach';
 import { dangerQuiz, findMoveQuiz, rivalIdeaQuiz, type Quiz } from './questions';
 import {
-  CORRECT, RETRY, arrow, board, clearChat, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
+  CORRECT, RETRY, arrow, board, button, clearChat, hurryRival, renderMoves, revealBoard, readPause, say, setActions, setOptions, setEval, setPlayers, setToolbar, youSay,
   type Action, type Choice, type Tone,
 } from './ui';
 
@@ -727,6 +727,9 @@ async function rivalMove() {
   phase = 'rival';
   renderAll();
   const thinking = say({ title: 'El rival està pensant', tone: 'thinking', quiet: true, actions: [] });
+  // Don't want to wait for the reading pause or the voice: the rival moves as soon as it has a move.
+  const hurry = button('⏩ Que mogui ja', () => { hurry.remove(); hurryRival(); }, 'primary', 'hurry');
+  thinking.append(hurry);
   const lv = level();
   const before = game.fen();
   // Also next to the rival's name: the chat line may be scrolled out of sight.
