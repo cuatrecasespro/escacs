@@ -160,7 +160,7 @@ export function features(fen: string, you?: Color): Feature[] {
     const st = structure(b, c);
     const lazy = undeveloped(b, c);
     if (lazy.length && full >= 6) out.push({ key: 'undeveloped', color: c, good: false, squares: lazy,
-      text: `${who} ${you && c !== you ? 'té' : you ? 'tens' : 'tenen'} ${lazy.length === 1 ? 'una peça menor' : `${lazy.length} peces menors`} sense treure (${lazy.map((s) => `${PIECE[b.get(s)!.type][1]} ${fromSq(s)}`).join(', ')}).` });
+      text: `${who} ${you && c !== you ? 'té' : you ? 'tens' : 'tenen'} ${lazy.length === 1 ? 'una peça menor' : `${['', '', 'dues', 'tres', 'quatre'][lazy.length] ?? lazy.length} peces menors`} sense treure (${lazy.map((s) => `${PIECE[b.get(s)!.type][1]} ${fromSq(s)}`).join(', ')}).` });
     const k = kingSquare(b, c);
     if (k && !castled(b, c) && k[0] === 'e' && full >= 8 && pieces(b, other(c), 'q').length)
       out.push({ key: 'king-centre', color: c, good: false, squares: [k], text: `${kingRef(c, you)} encara és al centre.` });

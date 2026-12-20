@@ -9,7 +9,8 @@ const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alf
 /** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
 // TRIAL 0.25.0: capital letters, so the voice says the letter's name by itself.
 // (Before: spelled names a/bé/cé/dé/E/efa/gé/hac with forced commas; see 0.24.3.)
-const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
+// «C» alone was read «sa» («sacinc»): spelled «Sé».
+const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'Sé', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
 const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
 const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
@@ -21,6 +22,9 @@ export function speechText(text: string): string {
     // «d’e6» ran together into «dè»: say the article in full before a square («de E, sis»).
     .replace(/\b([dD])[’']([a-h][1-8])\b/g, '$1e $2')
     .replace(/\b([lL])[’']([a-h][1-8])\b/g, '$1a $2')
+    // A digit before a feminine noun: «1 peça» → «una peça», «2 jugades» → «dues jugades» (the voice said «u»).
+    .replace(/\b1 (?=(?:peça|jugada|casella|torre|dama|amenaça|vegada|opció|línia|columna|fila)\b)/g, 'una ')
+    .replace(/\b2 (?=(?:peces|jugades|caselles|torres|dames|amenaces|vegades|opcions|línies|columnes|files)\b)/g, 'dues ')
     .replace(/\bO-O-O\b/g, 'enroc llarg')
     .replace(/\bO-O\b/g, 'enroc curt')
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,

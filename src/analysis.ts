@@ -305,8 +305,10 @@ function whyHere(r: Reason, move: Move, you: Color): string | null {
     case 'develop': {
       const mine = 4 - undeveloped(after, c).filter((s) => 'nb'.includes(after.get(s)?.type ?? '')).length;
       const theirs = 4 - undeveloped(after, them).filter((s) => 'nb'.includes(after.get(s)?.type ?? '')).length;
-      const n = (k: number) => (k === 1 ? '1 peça menor' : `${k} peces menors`);
-      return mine > theirs ? `ja tens ${n(mine)} en joc i el rival ${theirs}: si hi ha lluita, tu hi arribes amb més peces.` : mine >= 3 ? `ja tens ${n(mine)} en joc: falta poc per enrocar i connectar les torres.` : `ja tens ${n(mine)} en joc; com més peces fora, abans podràs enrocar.`;
+      // In words: the voice reads «1» as «u», not «una».
+      const w = (k: number) => ['cap', 'una', 'dues', 'tres', 'quatre'][k] ?? String(k);
+      const n = (k: number) => (k === 1 ? 'una peça menor' : `${w(k)} peces menors`);
+      return mine > theirs ? `ja tens ${n(mine)} en joc i el rival ${w(theirs)}: si hi ha lluita, tu hi arribes amb més peces.` : mine >= 3 ? `ja tens ${n(mine)} en joc: falta poc per enrocar i connectar les torres.` : `ja tens ${n(mine)} en joc; com més peces fora, abans podràs enrocar.`;
     }
     case 'centre': { const ctrl = controls(after, move.to as Square).filter((s) => 'cdef'.includes(s[0]) && '3456'.includes(s[1])); return ctrl.length ? `des de ${move.to} controles ${list(ctrl)}, caselles on el rival voldria posar les peces.` : null; }
     case 'file': {
