@@ -10,10 +10,10 @@ const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alf
 // Accented, so «de» isn't read as the preposition («da cinc»).
 const FILE: Record<string, string> = { a: 'a', b: 'bé', c: 'cé', d: 'dé', e: 'é', f: 'efa', g: 'gé', h: 'hac' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
-// Letter and number apart («efa, set»): said in one breath they blur.
-const square = (sq: string) => `${FILE[sq[0]!]}, ${RANK[Number(sq[1])]}`;
+// Letter and number apart («efa, set») with «¸», a light comma kept inside the same utterance (see `pieces`).
+const square = (sq: string) => `${FILE[sq[0]!]}¸ ${RANK[Number(sq[1])]}`;
 const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
-const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join(', ');
+const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join('¸ ');
 
 /** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
@@ -26,13 +26,13 @@ export function speechText(text: string): string {
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
       (all, piece: string | undefined, from: string, take: string, to: string, promo: string | undefined, check: string | undefined) => {
         if (!piece && !take && !promo && !check && !from) return all; // a plain square: spelled below
-        // Each part of the move apart, with commas: «cavall, per efa, set», «peó, efa, per gé, tres».
+        // Each part of the move apart with a light comma («¸»): «cavall, per efa, set», «peó, efa, per gé, tres».
         const words = [piece ? NAMES[piece] : 'peó'];
         if (from) words.push(origin(from));
         words.push(take ? `per ${square(to)}` : square(to));
         if (promo) words.push(`corona ${NAMES[promo]}`);
         if (check) words.push(check === '#' ? 'escac i mat' : 'escac');
-        return words.join(', ');
+        return words.join('¸ ');
       })
     .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
     // Some Catalan voices say «qüe» for «que»/«què» and «volums» for «vols»: spell them as they sound.
@@ -95,7 +95,7 @@ export function enqueue(text: string): Promise<string | void> {
 }
 
 /** Pauses (ms) after a comma-like stop, a sentence and a paragraph: some voices barely pause on their own. */
-const PAUSE = { breath: 120, comma: 300, move: 650, sentence: 550, paragraph: 800 };
+const PAUSE = { breath: 120, comma: 300, move: 450, sentence: 550, paragraph: 800 };
 
 /** Splits a text into short pieces, each followed by the pause its punctuation asks for. */
 export function pieces(text: string): { text: string; pause: number }[] {
@@ -104,7 +104,8 @@ export function pieces(text: string): { text: string; pause: number }[] {
     const parts = para.match(/[^.!?;:,¦]+(?:[.!?;:,¦]+|$)/g) ?? [para];
     for (const p of parts) {
       const end = p.trim().slice(-1);
-      const t = p.replace(/¦/g, '').trim();
+      // «¸» = a comma inside a move: the voice's own light pause, without cutting the utterance.
+      const t = p.replace(/¦/g, '').replace(/¸/g, ',').trim();
       if (!t) continue;
       out.push({ text: t, pause: end === '¦' ? PAUSE.breath : end === ';' ? PAUSE.move : /[.!?]/.test(end) ? PAUSE.sentence : PAUSE.comma });
     }
