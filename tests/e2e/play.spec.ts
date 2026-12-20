@@ -70,7 +70,7 @@ test('si no recupero una peça, em pregunta què podia capturar', async ({ page 
 test('explica l’amenaça del rival quan l’hi pregunto', async ({ page }) => {
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3'));
   await waitYourTurn(page);
-  await page.getByRole('button', { name: 'Què vol el rival?' }).click();
+  await page.getByRole('button', { name: 'Què busca el rival?' }).click();
   await expect(title(page)).toHaveText('Compte: hi ha una amenaça', { timeout: 20_000 });
   await expect(coach(page)).toContainText('El rival amenaça mat amb Dxf7#');
   // «No entenc el perill»: ho explica millor i ho ensenya al tauler d'exemple.
@@ -165,7 +165,7 @@ test('l’ajuda és opcional i els colors s’expliquen', async ({ page }) => {
   await page.goto(fenUrl('rnbqkb1r/ppp1pppp/5n2/8/2pP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4'));
   await waitYourTurn(page);
   // L'ajuda opcional, al peu del darrer missatge de l'entrenador (un sol bloc).
-  await expect(page.locator('#chat > .msg.from-coach').last().locator('.turn-help button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què vol el rival?']);
+  await expect(page.locator('#chat > .msg.from-coach').last().locator('.turn-help button')).toHaveText(['💡 Una pista', '🧭 Quin pla tinc?', '👀 Què busca el rival?']);
   // Els colors s'expliquen en una finestra pròpia, no dins el menú.
   await page.locator('#menu-btn').click();
   await expect(page.locator('#menu .legend')).toHaveCount(0);
@@ -353,6 +353,7 @@ test('es poden amagar les jugades durant la partida i la preferència es manté'
 });
 
 test('al costat dels noms: et toca a tu / el rival està pensant', async ({ page }) => {
+  test.setTimeout(60_000); // pausa de lectura llarga: el rival espera que s'hagi pogut llegir
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 2500));
   await waitYourTurn(page);
@@ -438,9 +439,9 @@ test('després de la jugada del rival, l’amenaça es pregunta: pista i, si cal
   const ask = page.locator('#chat > .msg.from-coach', { hasText: 'El rival ha jugat' }).last();
   await expect(next.or(ask)).toBeVisible({ timeout: 30_000 });
   if (await next.isVisible()) await next.click();
-  await expect(ask).toContainText('Abans de moure: què vol fer el rival ara?', { timeout: 30_000 });
+  await expect(ask).toContainText('Abans de moure: què prepara el rival ara?', { timeout: 30_000 });
   await expect(ask).toHaveAttribute('data-tone', 'question');
-  await expect(ask).toContainText('què vol fer el rival ara?');
+  await expect(ask).toContainText('què prepara el rival ara?');
   await expect(ask).not.toContainText('amenaça');
   // La descripció de la jugada («ataca el teu cavall…») també donaria la resposta.
   await expect(ask).not.toContainText('cavall');
@@ -463,7 +464,7 @@ test('pregunta trampa: sense res a trobar, «no n’hi ha cap» és la resposta 
   await page.goto(fenUrl('k7/2K5/8/8/8/8/7P/8 w - - 0 1', 0, 1));
   await waitYourTurn(page);
   await type(page, 'h3');
-  const q = page.locator('#chat > .msg.from-coach', { hasText: /Abans de moure: (què vol fer el rival ara|tens alguna jugada forta)\?/ }).last();
+  const q = page.locator('#chat > .msg.from-coach', { hasText: /Abans de moure: (què prepara el rival ara|tens alguna jugada forta)\?/ }).last();
   await expect(q).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('svg.cg-shapes line')).toHaveCount(0);
   await page.getByRole('button', { name: /No hi veig cap perill|No n’hi ha cap/ }).click();
@@ -554,7 +555,7 @@ test('nivell Expert: quart nivell, l’entrenador ho diu i les pistes són gener
   const ask = page.locator('#chat > .msg.from-coach', { hasText: 'El rival ha jugat' }).last();
   await expect(next.or(ask)).toBeVisible({ timeout: 30_000 });
   if (await next.isVisible()) await next.click();
-  await expect(ask).toContainText('Abans de moure: què vol fer el rival ara?', { timeout: 30_000 });
+  await expect(ask).toContainText('Abans de moure: què prepara el rival ara?', { timeout: 30_000 });
   await page.getByRole('button', { name: 'No ho veig' }).click();
   await expect(title(page)).toHaveText('Una pista');
   const hint = page.locator('#chat > .msg.from-coach').last();

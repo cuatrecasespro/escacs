@@ -2,7 +2,7 @@
 // concrete engine line replayed with chess.js; nothing is invented.
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { PIECE, VALUE, describe, fromSq, lineSan, material, replay, sanCa } from './chessca';
-import { controls, reasonText, reasons, ref, structure, undeveloped, type Reason } from './position';
+import { controls, goalOf, reasonText, reasons, ref, structure, undeveloped, type Reason } from './position';
 
 export interface Score { cp?: number; mate?: number }
 export interface Line { multipv: number; depth: number; score: Score; uci: string[] }
@@ -254,6 +254,16 @@ function lineOnKing(b: Chess, king: Square, c: Color) {
   return null;
 }
 
+/** Rival pawn pushes that would attack `sq` (to chase a piece away). */
+function chasers(fen: string, sq: Square, them: Color): Move[] {
+  const parts = fen.split(' ');
+  parts[1] = them; parts[3] = '-';
+  try {
+    const b = new Chess(parts.join(' '));
+    return b.moves({ verbose: true }).filter((m) => m.piece === 'p' && !m.captured && new Chess(m.after).attackers(sq, them).includes(m.to as Square));
+  } catch { return []; }
+}
+
 /** Concrete facts about a move that the rule reasons don't cover (quiet king and piece moves). */
 function moveFacts(move: Move, you: Color): string[] {
   const before = new Chess(move.before), after = new Chess(move.after);
@@ -277,6 +287,22 @@ function moveFacts(move: Move, you: Color): string[] {
     return out;
   }
   if (move.piece !== 'p') {
+    const name = PIECE[move.piece][0];
+    // Why leave the square: it was attacked, or a pawn could chase it away.
+    const hitBy = before.attackers(move.from as Square, them).map((s) => ({ s, p: before.get(s)! })).sort((x, y) => VALUE[x.p.type] - VALUE[y.p.type])[0];
+    const chase = hitBy ? null : chasers(move.before, move.from as Square, them)[0];
+    if (hitBy && !after.attackers(move.to as Square, them).length) out.push(`A ${move.from} ${name} estava atacat per ${ref(hitBy.p.type, hitBy.s, them, you)}; a ${move.to} queda fora de perill.`);
+    else if (chase) out.push(`A ${move.from} ${name} es podia quedar sense lloc: el rival el faria fora amb ${sanCa(chase.san)}, guanyant temps. A ${move.to} ja no el poden empaitar així.`);
+    // What it looks after now: own pieces it newly defends, the squares around a king.
+    const guarded = all(after).filter((p) => p.color === c && p.type !== 'k' && p.square !== move.to && after.attackers(p.square, c).includes(move.to as Square) && !before.attackers(p.square, c).includes(move.from as Square) && before.attackers(p.square, c).length === 0);
+    if (guarded[0]) out.push(`Des de ${move.to} defensa ${ref(guarded[0].type, guarded[0].square, c, you)}, que estava sense protecció.`);
+    const theirKing = all(after).find((p) => p.type === 'k' && p.color === them)?.square;
+    const myKing = all(after).find((p) => p.type === 'k' && p.color === c)?.square;
+    const near = (k: string | undefined, sqs: Square[]) => (k ? sqs.filter((s) => s !== k && dist(s, k) <= 1) : []);
+    const aimNow = near(theirKing, controls(after, move.to as Square)), aimBefore = near(theirKing, controls(before, move.from as Square));
+    const guardNow = near(myKing, controls(after, move.to as Square)), guardBefore = near(myKing, controls(before, move.from as Square));
+    if (aimNow.length > aimBefore.length) out.push(`Ara apunta cap al rei del rival: controla ${list(aimNow)}, caselles del voltant del rei.`);
+    else if (guardNow.length > guardBefore.length) out.push(`Ara vigila el voltant del teu rei (${list(guardNow)}), per on el rival podria atacar.`);
     const targets = all(after).filter((p) => p.color === them && p.type !== 'k' && after.attackers(p.square, c).includes(move.to as Square) && !before.attackers(p.square, c).includes(move.from as Square));
     if (targets[0]) out.push(`Des de ${move.to} pressiona ${ref(targets[0].type, targets[0].square, them, you)}.`);
     const gain = controls(after, move.to as Square).length - controls(before, move.from as Square).length;
@@ -369,10 +395,15 @@ export function explainGood(fen: string, pv: string[], you: Color, stopped?: Mov
     out.push(`Si el rival respon ${sanCa(reply.san)}, ${met}.`);
   }
   if (out.length < 2 && facts[0]) out.push(facts[0]);
-  // Several moves were as good: say so with their names rather than inventing a reason.
-  if (out.length < 3 && !stopped && !alt && equal.length && !reasonsList.length) {
-    const eq = equal.map((u) => replay(fen, [u])[0]).filter(Boolean).map((m) => sanCa(m!.san)).slice(0, 3);
-    if (eq.length) out.push(`Aquí ${list(eq)} eren igual de bones: no hi havia res urgent, i ${sanCa(move.san)} no fa malbé res.`);
+  // The idea behind a quiet move: what the engine line goes on to build with it.
+  if (out.length < 3 && !stopped && !move.captured && gain < 2 && !(mateAt > 0)) {
+    const goal = goalOf(fen, moves.slice(0, 6), you, you);
+    if (goal && !['win', 'mate', 'improve'].includes(goal.kind)) out.push(`La idea: ${lowerFirst(goal.title)}. ${goal.why ?? ''}`.trim());
+  }
+  // Several moves were as good: name them all (the played one too), after the reasons.
+  if (out.length < 4 && !stopped && !alt && equal.length && !reasonsList.length) {
+    const eq = equal.map((u) => replay(fen, [u])[0]).filter(Boolean).map((m) => sanCa(m!.san)).filter((s) => s !== sanCa(move.san)).slice(0, 2);
+    if (eq.length) out.push(`${list([sanCa(move.san), ...eq])} eren igual de bones: no hi havia res urgent, i qualsevol millorava la posició.`);
   }
   // Still only «what it does»: say where the engine line goes next, concretely.
   if (out.length < 2 && reply && answer) {

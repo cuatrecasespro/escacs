@@ -13,10 +13,10 @@ describe('pregunta sobre la idea del rival', () => {
     const nullFen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 3 3';
     const threat = explainThreat(nullFen, ['h5f7'], 'b');
     const q = rivalIdeaQuiz(move, 'b', threat, null, seeded())!;
-    expect(q.prompt).toBe('Què vol el rival amb Dh5?');
-    expect(q.options.filter((o) => o.correct).map((o) => o.label)).toEqual(['Vol fer-me mat']);
+    expect(q.prompt).toBe('Què busca el rival amb Dh5?');
+    expect(q.options.filter((o) => o.correct).map((o) => o.label)).toEqual(['Fer-me mat']);
     expect(q.options).toHaveLength(3);
-    expect(q.options.filter((o) => !o.correct).map((o) => o.label)).not.toContain('Vol fer-me mat');
+    expect(q.options.filter((o) => !o.correct).map((o) => o.label)).not.toContain('Fer-me mat');
     expect(q.answer).toMatch(/^El rival amenaça mat amb Dxf7#/);
   });
   it('sense amenaça, pregunta per la raó posicional de la jugada', () => {

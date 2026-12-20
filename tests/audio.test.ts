@@ -26,17 +26,16 @@ it('llegeix la notació com a paraules', () => {
 
 it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Porta a mat: a3 Rh7 Dh1#.')).toBe('Porta a mat: A tres; rei H set; dama H u escac i mat.');
-  expect(speechText('Miro què vol el rival…')).toBe('Miro kè bòl el rival.');
-  // «que», «què», «qui», «aquesta» amb so de k; «vols», no «volums».
-  expect(speechText('Què vols? Saps que aquesta és la casella que ataca? Quina?')).toBe('Kè bòls? Saps ke akesta és la casella ke ataca? Kina?');
+  expect(speechText('Miro què vol el rival…')).toBe('Miro kè vol el rival.');
+  // «que», «què», «qui», «aquesta» amb so de k.
+  expect(speechText('Saps que aquesta és la casella que ataca? Quina?')).toBe('Saps ke akesta és la casella ke ataca? Kina?');
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Comencem!')).toBe('Comensèm!');
   expect(speechText('c5 Axc6')).toBe('sé cinc; alfil per sé sis');
   expect(speechText('ja tens 1 peça menor en joc; mat en 2 jugades')).toBe('ja tens una peça menor en joc; mat en dues jugades');
-  expect(speechText('Què vol el rival amb Cb4?')).toBe('Kè bòl el rival amb cavall B quatre?');
-  expect(speechText('Vol guanyar volum')).toBe('Bòl guanyar volum');
+  expect(speechText('Què busca el rival amb Cb4?')).toBe('Kè busca el rival amb cavall B quatre?');
   expect(speechText('Ce7 b5')).toBe('cavall E set; B cinc');
-  expect(speechText('Per què t’ajuda: vols veure-la?')).toBe('Per kè tajuda: bòls veure-la?');
+  expect(speechText('Per què t’ajuda: veure-la?')).toBe('Per kè tajuda: veure-la?');
   // Un respir curt entre «peó» i la lletra, sense coma.
   // Sense pauses dins la jugada; una mini pausa entre jugades enumerades.
   expect(pieces(speechText('Te1+ Rf8 b5'))).toEqual([{ text: 'torre E u escac;', pause: 280 }, { text: 'rei F vuit;', pause: 280 }, { text: 'B cinc', pause: 800 }]);

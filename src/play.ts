@@ -50,7 +50,7 @@ let token = 0;
 let current: Promise<SearchResult> | null = null; // the coach's analysis of the position you face
 let hint = 0;
 let busy = false; // a coach request (plan, hint) is running
-let asked = 0; // rival moves since the last «què vol el rival?» question
+let asked = 0; // rival moves since the last «què busca el rival?» question
 let lastDangerPly = -9;
 let lastReview: { fen: string; best: Line; q: Quality } | null = null;
 let onReview: (pgn: string, you: Color) => void = () => {};
@@ -180,7 +180,7 @@ export function resignGame() { if (phase !== 'over') resign(); }
 const turnActions = (): Action[] => [
   { label: '💡 Una pista', run: () => void giveHint(), kind: 'help', id: 'hint' },
   { label: '🧭 Quin pla tinc?', run: () => void myPlan(), kind: 'help', id: 'my-plan' },
-  { label: '👀 Què vol el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
+  { label: '👀 Què busca el rival?', run: () => void rivalPlan(), kind: 'help', id: 'rival-plan' },
   ...(isEndgame(game.fen()) ? [{ label: '📘 Com es juga aquest final?', run: showGuide, kind: 'help' as const, id: 'endgame-guide' }] : []),
   ...(canUndo() && history().length >= (game.turn() === you ? 2 : 1) ? [{ label: '↶ Desfés', run: takeBack, kind: 'help' as const, id: 'undo' }] : []),
 ];
@@ -371,7 +371,7 @@ async function rivalPlan() {
 async function rivalPlanInner() {
   const t = token;
   const fen = game.fen();
-  youSay('Què vol el rival?');
+  youSay('Què busca el rival?');
   const nf = nullMove(fen);
   if (!nf) { say({ title: 'Estàs en escac', text: 'Primer de tot has de sortir de l’escac.', tone: 'warn' }); return; }
   say({ title: 'Miro què faria el rival si tornés a jugar…', tone: 'thinking', quiet: true });
@@ -396,7 +396,7 @@ async function showPlan(fen: string, side: Color, t: number) {
   const colours = side === you ? (['green', 'blue', 'yellow', 'yellow'] as const) : (['red', 'yellow', 'yellow', 'yellow'] as const);
   board.annotate(plan.steps.map((s, i) => arrow(s.move.from, s.move.to, colours[i]!)));
   say({
-    title: side === you ? `El teu pla: ${lower(plan.goal.title)}` : `El rival vol ${lower(plan.goal.title)}`,
+    title: side === you ? `El teu pla: ${lower(plan.goal.title)}` : `Pla del rival: ${lower(plan.goal.title)}`,
     text: planText(plan, you),
     // Help the learner asked for: neutral, recognisable by its tag (same icon as the button).
     tone: 'neutral',
@@ -664,7 +664,7 @@ function dangerChoices(nf: string, pv: string[], arrows: ReturnType<typeof arrow
 
 function showDanger(nf: string, pv: string[], arrows: ReturnType<typeof arrow>[]) {
   const d = explainDanger(nf, pv, you);
-  if (!d || phase !== 'you') { say({ title: 'Mira la fletxa vermella', text: 'Mostra la jugada que el rival vol fer. Pensa què passaria després.', tone: 'warn' }); return; }
+  if (!d || phase !== 'you') { say({ title: 'Mira la fletxa vermella', text: 'Mostra la jugada que el rival prepara. Pensa què passaria després.', tone: 'warn' }); return; }
   const t = token, fen = game.fen();
   phase = 'paused';
   say({ title: 'T’ho ensenyo al tauler', text: d.text, tone: 'warn', tag: 'Explicació · tauler d’exemple', actions: [] });
@@ -751,7 +751,7 @@ async function rivalMove() {
   if (game.isGameOver()) { finish(); return; }
 
   // The coach reads the rival's move: its threat now, and what it prevents.
-  say({ title: 'Miro què vol el rival…', tone: 'thinking', quiet: true, status: 'Pensant' });
+  say({ title: 'Miro què prepara el rival…', tone: 'thinking', quiet: true, status: 'Pensant' });
   const nf = nullMove(game.fen());
   const threatPv = nf ? (await engines().coach.search(nf, { movetime: 600 })).lines[0]?.uci ?? [] : [];
   const threat = nf ? explainThreat(nf, threatPv, you) : null;
@@ -815,7 +815,7 @@ async function rivalMove() {
 /* ------------------------------------------- questions after the rival's move */
 
 /* Generic on purpose: the wording never says whether there is something to find. */
-const Q_RIVAL = 'Abans de moure: què vol fer el rival ara?';
+const Q_RIVAL = 'Abans de moure: què prepara el rival ara?';
 const Q_CHANCE = 'Abans de moure: tens alguna jugada forta?';
 /** How often a question comes when there is nothing to find (`?trampa=0` for tests). */
 const TRICK_PARAM = new URLSearchParams(location.search).get('trampa');

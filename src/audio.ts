@@ -40,12 +40,10 @@ export function speechText(text: string): string {
         return words.join(' ');
       })
     .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
-    // Some Catalan voices say «qüe» for «que»/«què» and «volums» for «vols»: spell them as they sound.
+    // Some Catalan voices say «qüe» for «que»/«què»: spell it as it sounds. (They also read «vol(s)» as
+    // «volum(s)» and spell «bòl» letter by letter: the coach's texts avoid the word instead.)
     .replace(/Qu(?=[eèéiíï])/g, 'K')
     .replace(/qu(?=[eèéiíï])/g, 'k')
-    // «vols» is read as the abbreviation of «volums»; «bòls» sounds the same in Catalan.
-    // «vol» and «vols» are read as abbreviations of «volum(s)»; «bòl(s)» sounds the same in Catalan.
-    .replace(/\b(V|v)ol(s?)\b/g, (_, v: string, s: string) => `${v === 'V' ? 'B' : 'b'}òl${s}`)
     // An elided pronoun read on its own («te ajuda»): join it to the verb.
     .replace(/\b([tTmMsS])[’'](?=[aeiouàèéíòóúh])/g, '$1')
     .replace(/\b(C|c)omencem\b/g, '$1omensèm')

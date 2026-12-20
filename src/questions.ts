@@ -26,7 +26,7 @@ export function firstPerson(label: string): string {
 }
 const mine = (options: Option[]) => options.map((o) => ({ ...o, label: firstPerson(o.label) }));
 
-/** «Què vol el rival amb …?» */
+/** «Què busca el rival amb …?» */
 export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, prevents: Move | null, rnd = Math.random, level = 0): Quiz | null {
   const after = new Chess(move.after);
   // Club and up: a piece simply attacking one of yours is obvious (the coach already warns): don't quiz it.
@@ -35,8 +35,8 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
   let right: string | null = null;
   const squares: Square[] = [];
   if (threat) {
-    right = threat.kind === 'mate' ? 'Vol fer-me mat'
-      : threat.move.captured ? `Vol capturar ${ref(threat.move.captured, threat.move.to, you, you)}` : 'Vol guanyar material';
+    right = threat.kind === 'mate' ? 'Fer-me mat'
+      : threat.move.captured ? `Capturar ${ref(threat.move.captured, threat.move.to, you, you)}` : 'Guanyar material';
     squares.push(threat.move.from as Square, threat.move.to as Square);
   } else if (prevents) {
     right = `Impedeix la meva jugada ${sanCa(prevents.san)}`;
@@ -57,20 +57,20 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
     for (const p of myPieces) {
       if (!after.attackers(p.square, them).includes(move.to as Square)) continue;
       if (hanging(move.after, you).some((h) => h.square === p.square)) continue;
-      falses.push(`Vol capturar ${ref(p.type, p.square, you, you)}`);
+      falses.push(`Capturar ${ref(p.type, p.square, you, you)}`);
     }
-    if (!kinds.has('file') && move.piece === 'r') falses.push('Vol ocupar una columna oberta');
+    if (!kinds.has('file') && move.piece === 'r') falses.push('Ocupar una columna oberta');
     if (!kinds.has('king') && (move.piece === 'q' || move.piece === 'n')) falses.push('Prepara un atac contra el meu rei');
     if (!kinds.has('castle') && move.piece !== 'k') falses.push('Prepara l’enroc');
   }
-  if ((!threat || threat.kind !== 'mate') && level === 0) falses.push('Vol fer-me mat');
+  if ((!threat || threat.kind !== 'mate') && level === 0) falses.push('Fer-me mat');
   const queen = myPieces.find((p) => p.type === 'q');
   if (queen && !attacked(queen.square)) falses.push(`Ataca ${ref('q', queen.square, you, you)}`);
   for (const p of shuffle(myPieces.filter((x) => x.type !== 'q' && !attacked(x.square)), rnd).slice(0, 2)) falses.push(`Ataca ${ref(p.type, p.square, you, you)}`);
   if (!kinds.has('develop') && !kinds.has('castle')) falses.push('Treu una peça al joc');
   if (!kinds.has('defend') && !kinds.has('escape')) falses.push('Defensa una peça que estava atacada');
   if (!kinds.has('centre')) falses.push('Guanya espai al centre');
-  if (!move.captured && level === 0) falses.push('Vol canviar peces');
+  if (!move.captured && level === 0) falses.push('Canviar peces');
   // Harder levels: the plausible decoys first, and one more option.
   const uniq = [...new Set(falses)].filter((f) => f !== right);
   const plausible = level >= 1 ? uniq.filter((f) => /capturar|columna|atac|enroc|centre|Defensa/.test(f)) : [];
@@ -79,7 +79,7 @@ export function rivalIdeaQuiz(move: Move, you: Color, threat: Threat | null, pre
 
   const answer = [threat?.text, prevents ? `Impedeix ${sanCa(prevents.san)}, que t’anava bé.` : '', reasonText(why, 2)].filter(Boolean).join(' ');
   return {
-    prompt: `Què vol el rival amb ${sanCa(move.san)}?`,
+    prompt: `Què busca el rival amb ${sanCa(move.san)}?`,
     options: mine(shuffle([{ label: right, correct: true }, ...pool.map((label) => ({ label, correct: false }))], rnd)),
     answer,
     squares,

@@ -128,3 +128,12 @@ describe('mat del costat bo', () => {
     expect(text).toContain('Encara tens mat');
   });
 });
+
+describe('jugada tranquil·la: diu per què és bona', () => {
+  it('explica que l’alfil fugia d’un peó que el faria fora, i anomena les altres bones', () => {
+    const text = explainGood('4k3/6p1/8/5B2/8/8/8/4K3 w - - 0 1', ['f5c2'], 'w', null, { equal: ['f5h3'] }).join(' ');
+    expect(text).toContain('g6');
+    expect(text).toContain('Ac2 i Ah3 eren igual de bones');
+    expect(text).not.toContain('no fa malbé res');
+  });
+});

@@ -102,7 +102,7 @@ const IDEAS: Record<EndgameKind, string[]> = {
   'bishop-knight': [
     'Amb peons a les dues bandes del tauler, l’alfil sol ser millor: arriba lluny ràpid.',
     'Amb tots els peons en un costat o la posició tancada, el cavall pot ser millor.',
-    'Qui té l’alfil vol obrir la posició; qui té el cavall, tancar-la.',
+    'A qui té l’alfil li convé obrir la posició; a qui té el cavall, tancar-la.',
   ],
   'rook-minor': [
     'Simplifica si vas per davant: canviar les torres sovint fa el final més fàcil de guanyar.',
