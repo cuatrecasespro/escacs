@@ -20,7 +20,8 @@ it('llegeix la notació com a paraules', () => {
   expect(speechText('★ La millor')).toBe('La millor');
   // Les caselles es lletregen: no «dues hores» ni «tres grams».
   expect(speechText('Th2 i Ag3')).toBe('torre¸ hac¸ dos i alfil¸ gé¸ tres');
-  expect(speechText('l’alfil d’e7')).toBe('l’alfil d’E¸ set');
+  expect(speechText('l’alfil d’e7')).toBe('l’alfil de E¸ set');
+  expect(speechText('el teu peó d’e6')).toBe('el teu peó de E¸ sis');
 });
 
 it('la veu respecta punts, comes i paràgrafs', () => {

@@ -22,6 +22,9 @@ export function speechText(text: string): string {
     // A line of moves («a3 Rh7 Dh1#») is read as a list, with a short pause between moves.
     // Between moves a «;» (a longer pause than the commas inside a move).
     .replace(new RegExp(`(${SAN})[ ]+(?=(?:${SAN})(?=[\\s.,;:)!?]|$))`, 'g'), '$1; ')
+    // «d’e6» ran together into «dè»: say the article in full before a square («de E, sis»).
+    .replace(/\b([dD])[’']([a-h][1-8])\b/g, '$1e $2')
+    .replace(/\b([lL])[’']([a-h][1-8])\b/g, '$1a $2')
     .replace(/\bO-O-O\b/g, 'enroc llarg')
     .replace(/\bO-O\b/g, 'enroc curt')
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
