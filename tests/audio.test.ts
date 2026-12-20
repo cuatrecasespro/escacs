@@ -33,7 +33,7 @@ it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Comencem!')).toBe('Comensèm!');
   expect(speechText('Què vol el rival amb Cb4?')).toBe('Kè bòl el rival amb cavall B quatre?');
   expect(speechText('Vol guanyar volum')).toBe('Bòl guanyar volum');
-  expect(speechText('Ce7 b5')).toBe('cavall E set; B cinc');
+  expect(speechText('Ce7 b5')).toBe('cavall E set B cinc');
   expect(speechText('Per què t’ajuda: vols veure-la?')).toBe('Per kè tajuda: bòls veure-la?');
   // Un respir curt entre «peó» i la lletra, sense coma.
   // Prova 0.25.0: sense pauses forçades, ni dins ni entre jugades; lletres en majúscula.
