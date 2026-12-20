@@ -7,21 +7,17 @@ export function chooseVoice<T extends Voice>(voices: T[]): T | undefined {
 
 const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alfil', C: 'cavall' };
 /** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
-// Accented, so «de» isn't read as the preposition («da cinc»).
-// «é» on its own (not a word) was skipped by the voice: a capital «E» is read as the letter.
-const FILE: Record<string, string> = { a: 'a', b: 'bé', c: 'cé', d: 'dé', e: 'E', f: 'efa', g: 'gé', h: 'hac' };
+// TRIAL 0.25.0: capital letters, so the voice says the letter's name by itself.
+// (Before: spelled names a/bé/cé/dé/E/efa/gé/hac with forced commas; see 0.24.3.)
+const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
-// Letter and number apart («efa, set») with «¸», a light comma kept inside the same utterance (see `pieces`).
-const square = (sq: string) => `${FILE[sq[0]!]}¸ ${RANK[Number(sq[1])]}`;
+const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
 const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
-const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join('¸ ');
+const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join(' ');
 
 /** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
   return text
-    // A line of moves («a3 Rh7 Dh1#») is read as a list, with a short pause between moves.
-    // Between moves a «;» (a longer pause than the commas inside a move).
-    .replace(new RegExp(`(${SAN})[ ]+(?=(?:${SAN})(?=[\\s.,;:)!?]|$))`, 'g'), '$1; ')
     // «d’e6» ran together into «dè»: say the article in full before a square («de E, sis»).
     .replace(/\b([dD])[’']([a-h][1-8])\b/g, '$1e $2')
     .replace(/\b([lL])[’']([a-h][1-8])\b/g, '$1a $2')
@@ -30,13 +26,12 @@ export function speechText(text: string): string {
     .replace(/\b([RDTAC])?([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([DTAC]))?([+#])?(?=[\s.,;:)!?]|$)/g,
       (all, piece: string | undefined, from: string, take: string, to: string, promo: string | undefined, check: string | undefined) => {
         if (!piece && !take && !promo && !check && !from) return all; // a plain square: spelled below
-        // Each part of the move apart with a light comma («¸»): «cavall, per efa, set», «peó, efa, per gé, tres».
         const words = [piece ? NAMES[piece] : 'peó'];
         if (from) words.push(origin(from));
         words.push(take ? `per ${square(to)}` : square(to));
         if (promo) words.push(`corona ${NAMES[promo]}`);
         if (check) words.push(check === '#' ? 'escac i mat' : 'escac');
-        return words.join('¸ ');
+        return words.join(' ');
       })
     .replace(/\b([a-h][1-8])\b/g, (sq) => square(sq))
     // Some Catalan voices say «qüe» for «que»/«què» and «volums» for «vols»: spell them as they sound.
