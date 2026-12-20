@@ -31,7 +31,7 @@ it('la veu respecta punts, comes i paràgrafs', () => {
   expect(speechText('Saps que aquesta és la casella que ataca? Quina?')).toBe('Saps ke akesta és la casella ke ataca? Kina?');
   expect(speechText('Una pregunta qüestionable')).toBe('Una pregunta qüestionable');
   expect(speechText('Comencem!')).toBe('Comensèm!');
-  expect(speechText('c5 Axc6')).toBe('sé cinc; alfil per sé sis');
+  expect(speechText('c5 Axc6')).toBe('C cinc; alfil per C sis');
   expect(speechText('ja tens 1 peça menor en joc; mat en 2 jugades')).toBe('ja tens una peça menor en joc; mat en dues jugades');
   expect(speechText('Què busca el rival amb Cb4?')).toBe('Kè busca el rival amb cavall B quatre?');
   expect(speechText('Ce7 b5')).toBe('cavall E set; B cinc');

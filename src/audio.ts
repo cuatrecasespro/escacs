@@ -7,14 +7,12 @@ export function chooseVoice<T extends Voice>(voices: T[]): T | undefined {
 
 const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alfil', C: 'cavall' };
 /** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
-// TRIAL 0.25.0: capital letters, so the voice says the letter's name by itself.
-// (Before: spelled names a/bé/cé/dé/E/efa/gé/hac with forced commas; see 0.24.3.)
-// «C» alone was read «sa» («sacinc»); «Sé» too («ça»). Lower-case «sé» is a real word (I know): read /se/.
-const FILE: Record<string, string> = { a: 'A', b: 'B', c: 'sé', d: 'D', e: 'E', f: 'F', g: 'G', h: 'H' };
+// Columns as capital letters: the voice says the letter's name («h2» isn't «2 hores»).
+const FILE = (f: string) => f.toUpperCase();
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
-const square = (sq: string) => `${FILE[sq[0]!]} ${RANK[Number(sq[1])]}`;
+const square = (sq: string) => `${FILE(sq[0]!)} ${RANK[Number(sq[1])]}`;
 const SAN = String.raw`\b(?:O-O(?:-O)?|[RDTAC]?[a-h]?[1-8]?x?[a-h][1-8](?:=[DTAC])?[+#]?)`;
-const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE[c] : RANK[Number(c)])).join(' ');
+const origin = (from: string) => from.split('').map((c) => (/[a-h]/.test(c) ? FILE(c) : RANK[Number(c)])).join(' ');
 
 /** Makes Catalan chess notation speakable: «Cxf7+» → «cavall per efa set, escac». */
 export function speechText(text: string): string {
