@@ -373,6 +373,9 @@ function replyChanged() {
   if (following) follow();
 }
 
+/** The voice follows the learner: once they act (move, answer, press), what was being read is old news. */
+export function userActed() { stopVoice(); }
+
 export function setOptions(options: Choice[]) {
   const host = $('coach-options');
   if (options.length) delete $('coach-reply').dataset.read;
@@ -380,6 +383,7 @@ export function setOptions(options: Choice[]) {
   host.replaceChildren(...options.map((o) => {
     const b = button(o.label, () => {
       host.replaceChildren();
+      userActed();
       youSay(o.label);
       o.run();
     }, 'chip');
@@ -395,7 +399,7 @@ export function setActions(actions: Action[], label?: string, variant?: 'turn', 
   host.classList.toggle('labelled', !!label);
   host.classList.toggle('turn', variant === 'turn');
   // Pressing a button means the learner has read what came before.
-  const items: HTMLElement[] = actions.map((a) => button(a.label, () => { unread = null; following = true; a.run(); }, a.kind ?? 'secondary', a.id));
+  const items: HTMLElement[] = actions.map((a) => button(a.label, () => { unread = null; following = true; userActed(); a.run(); }, a.kind ?? 'secondary', a.id));
   turnHelp?.remove();
   turnHelp = null;
   if (variant === 'turn' && actions.length) {
@@ -476,7 +480,7 @@ class Board {
       premovable: { enabled: false },
       drawable: { enabled: true, eraseOnMovablePieceClick: true },
       highlight: { lastMove: true, check: true },
-      events: { select: (key) => this.current.onSquare?.(key as Square) },
+      events: { select: (key) => { if (this.current.onSquare) { userActed(); this.current.onSquare(key as Square); } } },
     });
     new ResizeObserver(() => this.cg.redrawAll()).observe(el);
   }
@@ -501,7 +505,7 @@ class Board {
         events: {
           after: (from, to) => {
             const move = this.legal(s.fen, from, to);
-            if (move) s.onMove?.(move); else this.show(s);
+            if (move) { userActed(); s.onMove?.(move); } else this.show(s);
           },
         },
       },

@@ -595,3 +595,35 @@ test('si abandones i comences una partida nova, la veu no continua llegint la ve
   const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
   expect(said).not.toMatch(/ha jugat|abandonat/);
 });
+
+test('la veu segueix el xat: si mous mentre llegeix, deixa el missatge vell i llegeix el nou', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('escac.voice', '1');
+    const pending: SpeechSynthesisUtterance[] = [];
+    const w = window as unknown as { __said: string[]; __cancels: number; __finish: () => void };
+    w.__said = []; w.__cancels = 0;
+    w.__finish = () => { for (const u of pending.splice(0)) u.onend?.(new Event('end') as SpeechSynthesisEvent); };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ca-ES', localService: true, name: 'Test', voiceURI: 'test', default: true }],
+      speak: (u: SpeechSynthesisUtterance) => { w.__said.push(u.text); pending.push(u); setTimeout(() => u.onstart?.(new Event('start') as SpeechSynthesisEvent), 0); },
+      cancel: () => { w.__cancels++; pending.splice(0); },
+    } });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; onstart?: (e: Event) => void; onend?: (e: Event) => void; onerror?: () => void; lang = ''; voice = null; rate = 1; volume = 1; constructor(t: string) { this.text = t; } } });
+  });
+  type W = { __said: string[]; __cancels: number; __finish: () => void };
+  await page.goto(fenUrl('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'));
+  // La veu comença a llegir la benvinguda i no l'acabem: l'alumne mou abans.
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__said.length)).toBeGreaterThan(0);
+  const before = await page.evaluate(() => (window as unknown as W).__said.slice());
+  await waitYourTurn(page);
+  const cancels = await page.evaluate(() => (window as unknown as W).__cancels);
+  await type(page, 'Ac4');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__cancels)).toBeGreaterThan(cancels);
+  // El que queda per llegir de la benvinguda ja no es llegeix: el primer que sona és nou.
+  await page.evaluate(() => { (window as unknown as W).__said = []; });
+  for (let i = 0; i < 60 && (await page.evaluate(() => (window as unknown as W).__said.length)) < 3; i++) { await page.evaluate(() => (window as unknown as W).__finish()); await page.waitForTimeout(250); }
+  const after = await page.evaluate(() => (window as unknown as W).__said);
+  const intro = await page.locator('#chat .msg.from-coach').first().textContent();
+  expect(after.length).toBeGreaterThan(0);
+  for (const piece of after) expect(intro).not.toContain(piece.replace(/[.,;:!?]$/, ''));
+});

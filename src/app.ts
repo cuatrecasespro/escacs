@@ -7,7 +7,7 @@ import { parseMove } from './chessca';
 import { LEVELS, currentGame, enterPlay, flipBoard, inProgress, leavePlay, initPlay, loadSettings, playTyped, resignGame, resumePlay, startGame, undoChanged, type Settings } from './play';
 import { enterReview, hasReview, leaveReview, load, navigate, reviewTyped, showLoader } from './review';
 import { deleteGame, download, fileName, listGames, newId, outcome, saveGame, splitPgn } from './library';
-import { board, initChat, listen, mountBoard, say, voice } from './ui';
+import { board, initChat, listen, mountBoard, say, userActed, voice } from './ui';
 import { stop as stopVoice, unlockOnTap } from './audio';
 
 unlockOnTap();
@@ -226,6 +226,7 @@ $('move-form').addEventListener('submit', (e) => {
   const input = $<HTMLInputElement>('move-input');
   const text = input.value.trim();
   if (!text) return;
+  userActed(); // before the move: its comment must not be cut
   const square = text.toLowerCase().match(/^[a-h][1-8]$/);
   const s = board.state;
   let ok = false;
