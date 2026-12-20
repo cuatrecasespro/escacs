@@ -8,7 +8,8 @@ export function chooseVoice<T extends Voice>(voices: T[]): T | undefined {
 const NAMES: Record<string, string> = { R: 'rei', D: 'dama', T: 'torre', A: 'alfil', C: 'cavall' };
 /** Letter names, so the voice doesn't read «h2» as «2 hores» or «g3» as «3 grams». */
 // Accented, so «de» isn't read as the preposition («da cinc»).
-const FILE: Record<string, string> = { a: 'a', b: 'bé', c: 'cé', d: 'dé', e: 'é', f: 'efa', g: 'gé', h: 'hac' };
+// «é» on its own (not a word) was skipped by the voice: a capital «E» is read as the letter.
+const FILE: Record<string, string> = { a: 'a', b: 'bé', c: 'cé', d: 'dé', e: 'E', f: 'efa', g: 'gé', h: 'hac' };
 const RANK = ['', 'u', 'dos', 'tres', 'quatre', 'cinc', 'sis', 'set', 'vuit'];
 // Letter and number apart («efa, set») with «¸», a light comma kept inside the same utterance (see `pieces`).
 const square = (sq: string) => `${FILE[sq[0]!]}¸ ${RANK[Number(sq[1])]}`;
